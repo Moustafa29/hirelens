@@ -1,13 +1,16 @@
 """CV-to-job matching.
 
-Each job skill is matched in two steps:
+Each job skill is matched in steps:
 1. Exact name (after normalisation), against CV skills and project technologies.
-2. By meaning, with embeddings, against CV skills, technologies and highlights. A close match earns
-   full credit, a related one half credit, and the CV text that earned it is returned as evidence.
+2. Retrieve: embeddings find the CV texts (skills, technologies, highlights) most related to each
+   remaining skill.
+3. Judge: one LLM call labels each skill strong, partial or none, citing only the retrieved texts.
+   Embeddings alone measure relatedness, not equivalence, so they are not trusted to decide
+   (see eval/calibrate.py). Strong earns full credit, partial half credit.
 
 The score is computed in code so it is consistent, explainable and testable.
-The LLM only writes the explanation, and it is given the computed facts so it cannot invent new ones.
-If embeddings are unavailable, matching falls back to exact names instead of failing.
+The LLM writes the explanation from the computed facts, so it cannot invent new ones.
+If a provider is down, matching degrades: judge -> similarity thresholds -> exact names.
 """
 
 import json
@@ -15,14 +18,16 @@ import logging
 import os
 
 from app.embeddings import Embedder, cosine
-from app.llm import Completer, ProviderUnavailableError, extract_structured
-from app.schemas import CVProfile, JobRequirements, MatchExplanation, MatchResult, SkillEvidence
+from app.llm import Completer, ExtractionError, ProviderUnavailableError, extract_structured
+from app.schemas import CVProfile, JudgeItem, JobRequirements, MatchExplanation, MatchResult, SkillEvidence
+from app.services.skill_judge import judge
 
 log = logging.getLogger("hirelens.matcher")
 
 WEIGHT_REQUIRED = 0.70
 WEIGHT_NICE = 0.15
 WEIGHT_EXPERIENCE = 0.15
+TOP_K = 3  # CV texts retrieved per skill for the judge
 
 EXPLAIN_PROMPT = """You explain how well a candidate fits a job, for a busy recruiter.
 You get the candidate profile, the job requirements, and facts already computed by the system:
@@ -38,8 +43,8 @@ Return JSON that matches the provided schema."""
 
 
 def thresholds() -> tuple[float, float]:
-    """Similarity needed for full and for half credit. Tunable per embedding model."""
-    return float(os.getenv("SEMANTIC_STRONG", "0.80")), float(os.getenv("SEMANTIC_PARTIAL", "0.70"))
+    """Similarity for full and half credit, used only when the judge is unavailable."""
+    return float(os.getenv("SEMANTIC_STRONG", "0.79")), float(os.getenv("SEMANTIC_PARTIAL", "0.63"))
 
 
 def candidate_skills(cv: CVProfile) -> set[str]:
@@ -67,59 +72,98 @@ def experience_fit(cv: CVProfile, job: JobRequirements) -> float:
     return round(min(1.0, years / job.min_years_experience), 2)
 
 
-def semantic_credit(skills: list[str], evidence: list[str], embed: Embedder) -> dict[str, SkillEvidence]:
-    """Best CV evidence for each skill, kept only when it clears the partial threshold."""
-    if not skills or not evidence:
-        return {}
+# ---------- Semantic matching ----------
+
+Retrieved = dict[str, list[tuple[str, float]]]
+
+
+def retrieve(skills: list[str], evidence: list[str], embed: Embedder, k: int = TOP_K) -> Retrieved:
+    """The k most similar CV texts for each skill, best first."""
     vectors = embed(skills + evidence)
     skill_vecs, evidence_vecs = vectors[: len(skills)], vectors[len(skills) :]
+    out = {}
+    for skill, vec in zip(skills, skill_vecs):
+        ranked = sorted(((t, cosine(vec, e)) for t, e in zip(evidence, evidence_vecs)), key=lambda x: -x[1])
+        out[skill] = ranked[:k]
+        log.info("Best evidence for %r: %.3f %r", skill, ranked[0][1], ranked[0][0][:80])
+    return out
+
+
+def threshold_credit(retrieved: Retrieved) -> dict[str, SkillEvidence]:
     strong, partial = thresholds()
     credited = {}
-    for skill, vec in zip(skills, skill_vecs):
-        sims = [cosine(vec, e) for e in evidence_vecs]
-        best = max(range(len(sims)), key=sims.__getitem__)
-        log.info("Best evidence for %r: %.3f %r", skill, sims[best], evidence[best][:80])
-        if sims[best] >= partial:
+    for skill, ranked in retrieved.items():
+        text, sim = ranked[0]
+        if sim >= partial:
             credited[skill] = SkillEvidence(
-                skill=skill,
-                evidence=evidence[best],
-                similarity=round(sims[best], 3),
-                credit=1.0 if sims[best] >= strong else 0.5,
+                skill=skill, evidence=text, similarity=round(sim, 3), credit=1.0 if sim >= strong else 0.5
             )
     return credited
 
 
-def assess(skills: list[str], cv: CVProfile, embed: Embedder | None) -> tuple[dict, bool]:
-    """Return matched, partial and missing skills, their evidence and coverage, plus whether embeddings ran."""
-    have = candidate_skills(cv)
-    exact = [s for s in skills if s.lower() in have]
-    rest = [s for s in skills if s.lower() not in have]
+def judge_credit(retrieved: Retrieved, complete: Completer) -> dict[str, SkillEvidence]:
+    skills = list(retrieved)
+    items = [JudgeItem(id=i, skill=s, candidates=[t for t, _ in retrieved[s]]) for i, s in enumerate(skills)]
+    verdicts = judge(items, complete)
+    credited = {}
+    for i, skill in enumerate(skills):
+        v = verdicts[i]
+        if v.label == "none":
+            continue
+        credited[skill] = SkillEvidence(
+            skill=skill,
+            evidence=v.evidence,
+            similarity=round(dict(retrieved[skill])[v.evidence], 3),
+            credit=1.0 if v.label == "strong" else 0.5,
+            reason=v.reason,
+        )
+    return credited
 
-    credited, used_embeddings = {}, False
-    if embed and rest:
+
+def semantic_credit(
+    skills: list[str], cv: CVProfile, embed: Embedder | None, complete: Completer | None
+) -> tuple[dict[str, SkillEvidence], str]:
+    """Credit for skills with no exact match, and which method produced it."""
+    evidence = evidence_texts(cv)
+    if not skills or not evidence or not embed:
+        return {}, "exact"
+    try:
+        retrieved = retrieve(skills, evidence, embed)
+    except ProviderUnavailableError:
+        log.warning("Embeddings unavailable; matching on exact names only")
+        return {}, "exact"
+    if complete:
         try:
-            credited = semantic_credit(rest, evidence_texts(cv), embed)
-            used_embeddings = True
-        except ProviderUnavailableError:
-            log.warning("Embeddings unavailable; matching on exact names only")
-
-    matched = exact + [s for s in rest if s in credited and credited[s].credit == 1.0]
-    partial = [s for s in rest if s in credited and credited[s].credit < 1.0]
-    missing = [s for s in rest if s not in credited]
-    points = len(exact) + sum(e.credit for e in credited.values())
-    coverage = points / len(skills) if skills else 1.0
-    return {
-        "matched": matched,
-        "partial": partial,
-        "missing": missing,
-        "evidence": list(credited.values()),
-        "coverage": coverage,
-    }, used_embeddings or not rest
+            return judge_credit(retrieved, complete), "embeddings+llm_judge"
+        except (ProviderUnavailableError, ExtractionError) as err:
+            log.warning("Skill judge unavailable (%s); using similarity thresholds", type(err).__name__)
+    return threshold_credit(retrieved), "embeddings"
 
 
-def score_match(cv: CVProfile, job: JobRequirements, embed: Embedder | None = None) -> dict:
-    required, req_semantic = assess(job.required_skills, cv, embed)
-    nice, nice_semantic = assess(job.nice_to_have_skills, cv, embed)
+# ---------- Scoring ----------
+
+
+def score_match(
+    cv: CVProfile, job: JobRequirements, embed: Embedder | None = None, complete: Completer | None = None
+) -> dict:
+    have = candidate_skills(cv)
+    all_skills = list(dict.fromkeys(job.required_skills + job.nice_to_have_skills))
+    unmatched = [s for s in all_skills if s.lower() not in have]
+    # One retrieval and one judge call covers required and nice-to-have skills together
+    credited, method = semantic_credit(unmatched, cv, embed, complete)
+
+    def split(skills: list[str]) -> dict:
+        exact = [s for s in skills if s.lower() in have]
+        rest = [s for s in skills if s.lower() not in have]
+        points = len(exact) + sum(credited[s].credit for s in rest if s in credited)
+        return {
+            "matched": exact + [s for s in rest if s in credited and credited[s].credit == 1.0],
+            "partial": [s for s in rest if s in credited and credited[s].credit < 1.0],
+            "missing": [s for s in rest if s not in credited],
+            "coverage": points / len(skills) if skills else 1.0,
+        }
+
+    required, nice = split(job.required_skills), split(job.nice_to_have_skills)
     exp_fit = experience_fit(cv, job)
     score = 100 * (
         WEIGHT_REQUIRED * required["coverage"] + WEIGHT_NICE * nice["coverage"] + WEIGHT_EXPERIENCE * exp_fit
@@ -131,14 +175,14 @@ def score_match(cv: CVProfile, job: JobRequirements, embed: Embedder | None = No
         "required_missing": required["missing"],
         "nice_to_have_matched": nice["matched"],
         "nice_to_have_partial": nice["partial"],
-        "semantic_evidence": required["evidence"] + nice["evidence"],
-        "semantic_matching": bool(embed) and req_semantic and nice_semantic,
+        "semantic_evidence": [credited[s] for s in unmatched if s in credited],
+        "matching_method": method,
         "experience_fit": exp_fit,
     }
 
 
 def match(cv: CVProfile, job: JobRequirements, complete: Completer, embed: Embedder | None = None) -> MatchResult:
-    facts = score_match(cv, job, embed)
+    facts = score_match(cv, job, embed, complete)
     facts_for_llm = {**facts, "semantic_evidence": [e.model_dump() for e in facts["semantic_evidence"]]}
     payload = json.dumps(
         {"candidate": cv.model_dump(), "job": job.model_dump(), "computed_facts": facts_for_llm},

@@ -35,3 +35,11 @@ def test_labelled_pairs_file_is_balanced_and_valid():
     assert set(labels) == {"strong", "partial", "none"}
     assert labels.count("strong") == labels.count("partial") == labels.count("none")
     assert all(p["job_skill"] and p["cv_evidence"] for p in pairs)
+
+
+def test_judge_prompt_examples_are_not_in_the_eval_set():
+    from app.services.skill_judge import JUDGE_PROMPT
+
+    for p in load_pairs():
+        assert f'"{p["job_skill"]}"' not in JUDGE_PROMPT, p
+        assert f'"{p["cv_evidence"]}"' not in JUDGE_PROMPT, p

@@ -114,7 +114,7 @@ SEMANTIC_VECTORS = {
 
 def test_semantic_match_gives_full_and_partial_credit_with_evidence():
     facts = score_match(CV, JOB, fake_embedder(SEMANTIC_VECTORS))
-    assert facts["semantic_matching"] is True
+    assert facts["matching_method"] == "embeddings"
     # FastAPI is not on the CV, but Docker is related enough for half credit
     assert facts["required_partial"] == ["FastAPI"]
     assert facts["required_missing"] == []
@@ -147,7 +147,7 @@ def test_embedding_outage_falls_back_to_exact_names():
         raise ProviderUnavailableError("embeddings down")
 
     facts = score_match(CV, JOB, down)
-    assert facts["semantic_matching"] is False
+    assert facts["matching_method"] == "exact"
     assert facts["score"] == score_match(CV, JOB)["score"]
 
 
@@ -159,3 +159,71 @@ def test_embedding_cache_embeds_each_text_once():
     embed(["a", "b"])
     embed(["b", "c", "c"])
     assert seen == ["a", "b", "c"]
+
+
+# ---------- LLM judge ----------
+
+
+def judging_completer(labels: dict[str, str]):
+    """Fake LLM: judges each skill with the given label, citing its top candidate; explains matches."""
+    from app.schemas import SkillJudgements
+
+    def complete(messages, schema):
+        if schema is SkillJudgements:
+            items = json.loads(messages[1]["content"])
+            return json.dumps({"judgements": [
+                {
+                    "id": it["id"],
+                    "label": labels.get(it["skill"], "none"),
+                    "evidence": None if labels.get(it["skill"], "none") == "none" else it["candidates"][0],
+                    "reason": "test",
+                }
+                for it in items
+            ]})
+        return json.dumps(EXPLANATION)
+
+    return complete
+
+
+def test_judge_decides_credit_not_similarity():
+    # Docker is similar to FastAPI (0.72), but the judge says it is not the same skill
+    facts = score_match(CV, JOB, fake_embedder(SEMANTIC_VECTORS), judging_completer({"pgvector": "partial"}))
+    assert facts["matching_method"] == "embeddings+llm_judge"
+    assert facts["required_missing"] == ["FastAPI"]
+    assert facts["nice_to_have_partial"] == ["pgvector"]
+    [evidence] = facts["semantic_evidence"]
+    assert (evidence.skill, evidence.evidence, evidence.credit) == ("pgvector", "FAISS", 0.5)
+
+
+def test_one_judge_call_covers_required_and_nice_to_have():
+    calls = []
+    base = judging_completer({})
+
+    def counting(messages, schema):
+        calls.append(schema.__name__)
+        return base(messages, schema)
+
+    match(CV, JOB, counting, fake_embedder(SEMANTIC_VECTORS))
+    assert calls == ["SkillJudgements", "MatchExplanation"]
+
+
+def test_judge_must_cite_given_evidence():
+    from app.schemas import JudgeItem
+    from app.services.skill_judge import judge
+
+    invented = json.dumps({"judgements": [{"id": 0, "label": "strong", "evidence": "10 years of FastAPI"}]})
+    honest = json.dumps({"judgements": [{"id": 0, "label": "partial", "evidence": "Flask"}]})
+    replies = iter([invented, honest])
+    verdicts = judge([JudgeItem(id=0, skill="FastAPI", candidates=["Flask", "Docker"])], lambda m, s: next(replies))
+    assert verdicts[0].label == "partial"
+
+
+def test_judge_outage_falls_back_to_thresholds():
+    from app.llm import ProviderUnavailableError
+
+    def down(messages, schema):
+        raise ProviderUnavailableError("busy")
+
+    facts = score_match(CV, JOB, fake_embedder(SEMANTIC_VECTORS), down)
+    assert facts["matching_method"] == "embeddings"
+    assert facts["required_partial"] == ["FastAPI"]

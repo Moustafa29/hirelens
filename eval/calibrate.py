@@ -1,9 +1,10 @@
-"""Pick the semantic-matching thresholds from labelled data instead of guessing.
+"""Measure skill matching on labelled pairs: similarity thresholds vs the LLM judge.
 
 Run from the project root:  python -m eval.calibrate
-It embeds every pair in eval/skill_pairs.csv with EMBEDDING_MODEL, then searches for the
-SEMANTIC_STRONG and SEMANTIC_PARTIAL values with the lowest error cost, and saves the
-results to eval/results/calibration.json.
+1. Embeds every pair in eval/skill_pairs.csv with EMBEDDING_MODEL and searches for the
+   SEMANTIC_STRONG and SEMANTIC_PARTIAL values with the lowest error cost.
+2. Asks the LLM judge (LLM_MODEL) to label the same pairs in one call.
+Saves both to eval/results/calibration.json. Add --no-judge to skip step 2.
 
 Crediting a skill the candidate does not have is the worst mistake for a screening tool,
 so those errors cost more than missing a related skill.
@@ -11,6 +12,8 @@ so those errors cost more than missing a related skill.
 
 import csv
 import json
+import os
+import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -54,19 +57,39 @@ def best_thresholds(rows: list[dict], step: float = 0.01) -> tuple[float, float,
 
 
 def summarise(rows: list[dict], strong: float, partial: float) -> dict:
+    return {**metrics(rows, [predict(r["similarity"], strong, partial) for r in rows]), **ranges(rows)}
+
+
+def metrics(rows: list[dict], predicted: list[str]) -> dict:
     confusion = {t: {p: 0 for p in LABELS} for t in LABELS}
-    for r in rows:
-        confusion[r["label"]][predict(r["similarity"], strong, partial)] += 1
-    ranges = {}
-    for label in LABELS:
-        sims = [r["similarity"] for r in rows if r["label"] == label]
-        ranges[label] = {"min": min(sims), "mean": round(sum(sims) / len(sims), 3), "max": max(sims)}
+    for r, guess in zip(rows, predicted):
+        confusion[r["label"]][guess] += 1
     correct = sum(confusion[t][t] for t in LABELS)
     return {
         "accuracy": round(correct / len(rows), 3),
+        "false_credit": confusion["none"]["strong"] + confusion["none"]["partial"],
+        "error_cost": sum(COST[r["label"]][g] for r, g in zip(rows, predicted)),
         "confusion": confusion,
-        "similarity_by_label": ranges,
     }
+
+
+def ranges(rows: list[dict]) -> dict:
+    out = {}
+    for label in LABELS:
+        sims = [r["similarity"] for r in rows if r["label"] == label]
+        out[label] = {"min": min(sims), "mean": round(sum(sims) / len(sims), 3), "max": max(sims)}
+    return {"similarity_by_label": out}
+
+
+def run_judge(pairs: list[dict]) -> list[str]:
+    from app.llm import litellm_completer
+    from app.schemas import JudgeItem
+    from app.services.skill_judge import judge
+
+    items = [JudgeItem(id=i, skill=p["job_skill"], candidates=[p["cv_evidence"]]) for i, p in enumerate(pairs)]
+    complete = litellm_completer()
+    verdicts = judge(items, complete)
+    return [verdicts[i].label for i in range(len(pairs))], complete.last_model
 
 
 def load_pairs(path: Path = HERE / "skill_pairs.csv") -> list[dict]:
@@ -75,8 +98,6 @@ def load_pairs(path: Path = HERE / "skill_pairs.csv") -> list[dict]:
 
 
 def main() -> None:
-    import os
-
     from app.embeddings import litellm_embedder
 
     load_dotenv()
@@ -89,30 +110,44 @@ def main() -> None:
         {**p, "similarity": round(cosine(vectors[p["job_skill"]], vectors[p["cv_evidence"]]), 3)}
         for p in pairs
     ]
-    strong, partial, cost = best_thresholds(rows)
+    strong, partial, _ = best_thresholds(rows)
+    threshold_pred = [predict(r["similarity"], strong, partial) for r in rows]
     report = {
         "embedding_model": model,
         "pairs": len(rows),
-        "recommended": {"SEMANTIC_STRONG": strong, "SEMANTIC_PARTIAL": partial},
-        "error_cost": cost,
-        **summarise(rows, strong, partial),
-        "rows": sorted(rows, key=lambda r: -r["similarity"]),
+        "thresholds": {
+            "recommended": {"SEMANTIC_STRONG": strong, "SEMANTIC_PARTIAL": partial},
+            **summarise(rows, strong, partial),
+        },
     }
+    judge_pred = None
+    if "--no-judge" not in sys.argv:
+        judge_pred, answered_by = run_judge(pairs)
+        report["llm_judge"] = {"llm_model": answered_by, **metrics(rows, judge_pred)}
+    report["rows"] = [
+        {**r, "thresholds": t, **({"judge": judge_pred[i]} if judge_pred else {})}
+        for i, (r, t) in enumerate(zip(rows, threshold_pred))
+    ]
+
     out = HERE / "results" / "calibration.json"
     out.parent.mkdir(exist_ok=True)
     out.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
 
-    print(f"\n{'similarity':>10}  {'label':8} {'predicted':9}  pair")
-    for r in report["rows"]:
-        guess = predict(r["similarity"], strong, partial)
-        flag = "" if guess == r["label"] else "  <-- wrong"
-        print(f"{r['similarity']:>10.3f}  {r['label']:8} {guess:9}  {r['job_skill']} | {r['cv_evidence']}{flag}")
-    print(f"\nSimilarity by label: {report['similarity_by_label']}")
-    print(f"Accuracy: {report['accuracy']}  (error cost {cost})")
-    print("\nPut these in .env:")
+    print(f"\n{'sim':>6}  {'label':8} {'thresh':8} {'judge':8} pair")
+    for r in sorted(report["rows"], key=lambda r: -r["similarity"]):
+        j = r.get("judge", "-")
+        flags = ("T" if r["thresholds"] != r["label"] else " ") + ("J" if j not in ("-", r["label"]) else " ")
+        print(f"{r['similarity']:>6.3f}  {r['label']:8} {r['thresholds']:8} {j:8} {r['job_skill']} | {r['cv_evidence']}  {flags}")
+    print("\n(T = thresholds wrong, J = judge wrong)")
+    print(f"Similarity by label: {report['thresholds']['similarity_by_label']}")
+    t = report["thresholds"]
+    print(f"\nThresholds {strong}/{partial}: accuracy {t['accuracy']}, false credit {t['false_credit']}, cost {t['error_cost']}")
+    if judge_pred:
+        j = report["llm_judge"]
+        print(f"LLM judge ({report['llm_judge']['llm_model']}): accuracy {j['accuracy']}, false credit {j['false_credit']}, cost {j['error_cost']}")
+    print("\nFallback thresholds for .env (used only if the judge is down):")
     print(f"SEMANTIC_STRONG={strong}\nSEMANTIC_PARTIAL={partial}")
     print(f"\nSaved {out}")
-
 
 if __name__ == "__main__":
     main()

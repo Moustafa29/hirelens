@@ -1,316 +1,432 @@
 {
   "embedding_model": "gemini/gemini-embedding-001",
   "pairs": 45,
-  "recommended": {
-    "SEMANTIC_STRONG": 0.79,
-    "SEMANTIC_PARTIAL": 0.63
-  },
-  "error_cost": 18,
-  "accuracy": 0.667,
-  "confusion": {
-    "strong": {
-      "strong": 3,
-      "partial": 10,
-      "none": 2
+  "thresholds": {
+    "recommended": {
+      "SEMANTIC_STRONG": 0.79,
+      "SEMANTIC_PARTIAL": 0.63
     },
-    "partial": {
-      "strong": 0,
-      "partial": 13,
-      "none": 2
+    "accuracy": 0.667,
+    "false_credit": 1,
+    "error_cost": 18,
+    "confusion": {
+      "strong": {
+        "strong": 3,
+        "partial": 10,
+        "none": 2
+      },
+      "partial": {
+        "strong": 0,
+        "partial": 13,
+        "none": 2
+      },
+      "none": {
+        "strong": 0,
+        "partial": 1,
+        "none": 14
+      }
     },
-    "none": {
-      "strong": 0,
-      "partial": 1,
-      "none": 14
+    "similarity_by_label": {
+      "strong": {
+        "min": 0.584,
+        "mean": 0.692,
+        "max": 0.824
+      },
+      "partial": {
+        "min": 0.604,
+        "mean": 0.674,
+        "max": 0.774
+      },
+      "none": {
+        "min": 0.531,
+        "mean": 0.604,
+        "max": 0.697
+      }
     }
   },
-  "similarity_by_label": {
-    "strong": {
-      "min": 0.584,
-      "mean": 0.692,
-      "max": 0.824
-    },
-    "partial": {
-      "min": 0.604,
-      "mean": 0.674,
-      "max": 0.774
-    },
-    "none": {
-      "min": 0.531,
-      "mean": 0.604,
-      "max": 0.697
+  "llm_judge": {
+    "llm_model": "gemini/gemini-helium",
+    "accuracy": 1.0,
+    "false_credit": 0,
+    "error_cost": 0,
+    "confusion": {
+      "strong": {
+        "strong": 15,
+        "partial": 0,
+        "none": 0
+      },
+      "partial": {
+        "strong": 0,
+        "partial": 15,
+        "none": 0
+      },
+      "none": {
+        "strong": 0,
+        "partial": 0,
+        "none": 15
+      }
     }
   },
   "rows": [
     {
+      "job_skill": "LLM APIs",
+      "cv_evidence": "OpenAI API",
+      "label": "strong",
+      "similarity": 0.686,
+      "thresholds": "partial",
+      "judge": "strong"
+    },
+    {
       "job_skill": "PostgreSQL",
       "cv_evidence": "Postgres database",
       "label": "strong",
-      "similarity": 0.824
-    },
-    {
-      "job_skill": "NLP",
-      "cv_evidence": "natural language processing",
-      "label": "strong",
-      "similarity": 0.823
-    },
-    {
-      "job_skill": "OCR",
-      "cv_evidence": "Tesseract OCR",
-      "label": "strong",
-      "similarity": 0.795
-    },
-    {
-      "job_skill": "LangChain",
-      "cv_evidence": "LlamaIndex",
-      "label": "partial",
-      "similarity": 0.774
-    },
-    {
-      "job_skill": "sentence-transformers",
-      "cv_evidence": "Hugging Face Transformers",
-      "label": "partial",
-      "similarity": 0.738
+      "similarity": 0.824,
+      "thresholds": "strong",
+      "judge": "strong"
     },
     {
       "job_skill": "Kubernetes",
       "cv_evidence": "container orchestration with K8s",
       "label": "strong",
-      "similarity": 0.73
-    },
-    {
-      "job_skill": "MongoDB",
-      "cv_evidence": "PostgreSQL",
-      "label": "partial",
-      "similarity": 0.705
+      "similarity": 0.73,
+      "thresholds": "partial",
+      "judge": "strong"
     },
     {
       "job_skill": "semantic search",
       "cv_evidence": "dense retrieval with embeddings over FAISS",
       "label": "strong",
-      "similarity": 0.698
-    },
-    {
-      "job_skill": "PostgreSQL",
-      "cv_evidence": "SQL",
-      "label": "partial",
-      "similarity": 0.698
-    },
-    {
-      "job_skill": "Java",
-      "cv_evidence": "JavaScript",
-      "label": "none",
-      "similarity": 0.697
-    },
-    {
-      "job_skill": "FastAPI",
-      "cv_evidence": "Flask",
-      "label": "partial",
-      "similarity": 0.688
-    },
-    {
-      "job_skill": "REST APIs",
-      "cv_evidence": "RESTful web services",
-      "label": "strong",
-      "similarity": 0.687
-    },
-    {
-      "job_skill": "TensorFlow",
-      "cv_evidence": "PyTorch",
-      "label": "partial",
-      "similarity": 0.687
-    },
-    {
-      "job_skill": "LLM APIs",
-      "cv_evidence": "OpenAI API",
-      "label": "strong",
-      "similarity": 0.686
-    },
-    {
-      "job_skill": "object tracking",
-      "cv_evidence": "DeepSORT",
-      "label": "strong",
-      "similarity": 0.682
-    },
-    {
-      "job_skill": "Kubernetes",
-      "cv_evidence": "Docker",
-      "label": "partial",
-      "similarity": 0.677
-    },
-    {
-      "job_skill": "pgvector",
-      "cv_evidence": "FAISS",
-      "label": "partial",
-      "similarity": 0.673
-    },
-    {
-      "job_skill": "deep learning",
-      "cv_evidence": "neural networks with PyTorch",
-      "label": "strong",
-      "similarity": 0.664
-    },
-    {
-      "job_skill": "AWS",
-      "cv_evidence": "Google Cloud Platform",
-      "label": "partial",
-      "similarity": 0.664
-    },
-    {
-      "job_skill": "CI/CD",
-      "cv_evidence": "GitHub Actions pipelines",
-      "label": "strong",
-      "similarity": 0.658
-    },
-    {
-      "job_skill": "speech-to-text",
-      "cv_evidence": "audio classification",
-      "label": "partial",
-      "similarity": 0.655
+      "similarity": 0.698,
+      "thresholds": "partial",
+      "judge": "strong"
     },
     {
       "job_skill": "vector database",
       "cv_evidence": "FAISS",
       "label": "strong",
-      "similarity": 0.65
+      "similarity": 0.65,
+      "thresholds": "partial",
+      "judge": "strong"
     },
     {
-      "job_skill": "retrieval-augmented generation",
-      "cv_evidence": "RAG pipeline",
+      "job_skill": "REST APIs",
+      "cv_evidence": "RESTful web services",
       "label": "strong",
-      "similarity": 0.649
-    },
-    {
-      "job_skill": "React",
-      "cv_evidence": "JavaScript",
-      "label": "partial",
-      "similarity": 0.648
-    },
-    {
-      "job_skill": "Kafka",
-      "cv_evidence": "RabbitMQ",
-      "label": "partial",
-      "similarity": 0.639
+      "similarity": 0.687,
+      "thresholds": "partial",
+      "judge": "strong"
     },
     {
       "job_skill": "computer vision",
       "cv_evidence": "object detection with YOLO",
       "label": "strong",
-      "similarity": 0.633
+      "similarity": 0.633,
+      "thresholds": "partial",
+      "judge": "strong"
     },
     {
-      "job_skill": "LLM fine-tuning",
-      "cv_evidence": "fine-tuned YOLOv8 with hard-negative mining",
-      "label": "partial",
-      "similarity": 0.631
-    },
-    {
-      "job_skill": "MLOps",
-      "cv_evidence": "Docker",
-      "label": "partial",
-      "similarity": 0.624
-    },
-    {
-      "job_skill": "PostgreSQL",
-      "cv_evidence": "OpenCV",
-      "label": "none",
-      "similarity": 0.624
-    },
-    {
-      "job_skill": "Figma",
-      "cv_evidence": "Git",
-      "label": "none",
-      "similarity": 0.621
-    },
-    {
-      "job_skill": "Go",
-      "cv_evidence": "Git",
-      "label": "none",
-      "similarity": 0.616
-    },
-    {
-      "job_skill": "AWS",
-      "cv_evidence": "ESP32",
-      "label": "none",
-      "similarity": 0.612
-    },
-    {
-      "job_skill": "edge deployment",
-      "cv_evidence": "NVIDIA Jetson inference",
+      "job_skill": "deep learning",
+      "cv_evidence": "neural networks with PyTorch",
       "label": "strong",
-      "similarity": 0.61
+      "similarity": 0.664,
+      "thresholds": "partial",
+      "judge": "strong"
     },
     {
-      "job_skill": "Excel",
-      "cv_evidence": "Linux",
-      "label": "none",
-      "similarity": 0.61
+      "job_skill": "NLP",
+      "cv_evidence": "natural language processing",
+      "label": "strong",
+      "similarity": 0.823,
+      "thresholds": "strong",
+      "judge": "strong"
     },
     {
-      "job_skill": "Salesforce",
-      "cv_evidence": "Python",
-      "label": "none",
-      "similarity": 0.61
+      "job_skill": "CI/CD",
+      "cv_evidence": "GitHub Actions pipelines",
+      "label": "strong",
+      "similarity": 0.658,
+      "thresholds": "partial",
+      "judge": "strong"
     },
     {
-      "job_skill": "Kafka",
-      "cv_evidence": "Docker",
-      "label": "none",
-      "similarity": 0.609
-    },
-    {
-      "job_skill": "Kubernetes",
-      "cv_evidence": "pandas",
-      "label": "none",
-      "similarity": 0.607
-    },
-    {
-      "job_skill": "FastAPI",
-      "cv_evidence": "YOLO",
-      "label": "none",
-      "similarity": 0.605
-    },
-    {
-      "job_skill": "React",
-      "cv_evidence": "PyTorch",
-      "label": "none",
-      "similarity": 0.605
-    },
-    {
-      "job_skill": "Spark",
-      "cv_evidence": "pandas",
-      "label": "partial",
-      "similarity": 0.604
-    },
-    {
-      "job_skill": "Power BI",
-      "cv_evidence": "TensorRT",
-      "label": "none",
-      "similarity": 0.598
-    },
-    {
-      "job_skill": "speech-to-text",
-      "cv_evidence": "LayoutLMv3",
-      "label": "none",
-      "similarity": 0.587
+      "job_skill": "object tracking",
+      "cv_evidence": "DeepSORT",
+      "label": "strong",
+      "similarity": 0.682,
+      "thresholds": "partial",
+      "judge": "strong"
     },
     {
       "job_skill": "model optimization",
       "cv_evidence": "TensorRT INT8 quantization",
       "label": "strong",
-      "similarity": 0.584
+      "similarity": 0.584,
+      "thresholds": "none",
+      "judge": "strong"
+    },
+    {
+      "job_skill": "retrieval-augmented generation",
+      "cv_evidence": "RAG pipeline",
+      "label": "strong",
+      "similarity": 0.649,
+      "thresholds": "partial",
+      "judge": "strong"
+    },
+    {
+      "job_skill": "edge deployment",
+      "cv_evidence": "NVIDIA Jetson inference",
+      "label": "strong",
+      "similarity": 0.61,
+      "thresholds": "none",
+      "judge": "strong"
+    },
+    {
+      "job_skill": "OCR",
+      "cv_evidence": "Tesseract OCR",
+      "label": "strong",
+      "similarity": 0.795,
+      "thresholds": "strong",
+      "judge": "strong"
+    },
+    {
+      "job_skill": "sentence-transformers",
+      "cv_evidence": "Hugging Face Transformers",
+      "label": "partial",
+      "similarity": 0.738,
+      "thresholds": "partial",
+      "judge": "partial"
+    },
+    {
+      "job_skill": "pgvector",
+      "cv_evidence": "FAISS",
+      "label": "partial",
+      "similarity": 0.673,
+      "thresholds": "partial",
+      "judge": "partial"
+    },
+    {
+      "job_skill": "PostgreSQL",
+      "cv_evidence": "SQL",
+      "label": "partial",
+      "similarity": 0.698,
+      "thresholds": "partial",
+      "judge": "partial"
+    },
+    {
+      "job_skill": "FastAPI",
+      "cv_evidence": "Flask",
+      "label": "partial",
+      "similarity": 0.688,
+      "thresholds": "partial",
+      "judge": "partial"
+    },
+    {
+      "job_skill": "AWS",
+      "cv_evidence": "Google Cloud Platform",
+      "label": "partial",
+      "similarity": 0.664,
+      "thresholds": "partial",
+      "judge": "partial"
     },
     {
       "job_skill": "Kafka",
-      "cv_evidence": "NumPy",
+      "cv_evidence": "RabbitMQ",
+      "label": "partial",
+      "similarity": 0.639,
+      "thresholds": "partial",
+      "judge": "partial"
+    },
+    {
+      "job_skill": "TensorFlow",
+      "cv_evidence": "PyTorch",
+      "label": "partial",
+      "similarity": 0.687,
+      "thresholds": "partial",
+      "judge": "partial"
+    },
+    {
+      "job_skill": "MLOps",
+      "cv_evidence": "Docker",
+      "label": "partial",
+      "similarity": 0.624,
+      "thresholds": "none",
+      "judge": "partial"
+    },
+    {
+      "job_skill": "LangChain",
+      "cv_evidence": "LlamaIndex",
+      "label": "partial",
+      "similarity": 0.774,
+      "thresholds": "partial",
+      "judge": "partial"
+    },
+    {
+      "job_skill": "Kubernetes",
+      "cv_evidence": "Docker",
+      "label": "partial",
+      "similarity": 0.677,
+      "thresholds": "partial",
+      "judge": "partial"
+    },
+    {
+      "job_skill": "speech-to-text",
+      "cv_evidence": "audio classification",
+      "label": "partial",
+      "similarity": 0.655,
+      "thresholds": "partial",
+      "judge": "partial"
+    },
+    {
+      "job_skill": "Spark",
+      "cv_evidence": "pandas",
+      "label": "partial",
+      "similarity": 0.604,
+      "thresholds": "none",
+      "judge": "partial"
+    },
+    {
+      "job_skill": "MongoDB",
+      "cv_evidence": "PostgreSQL",
+      "label": "partial",
+      "similarity": 0.705,
+      "thresholds": "partial",
+      "judge": "partial"
+    },
+    {
+      "job_skill": "React",
+      "cv_evidence": "JavaScript",
+      "label": "partial",
+      "similarity": 0.648,
+      "thresholds": "partial",
+      "judge": "partial"
+    },
+    {
+      "job_skill": "LLM fine-tuning",
+      "cv_evidence": "fine-tuned YOLOv8 with hard-negative mining",
+      "label": "partial",
+      "similarity": 0.631,
+      "thresholds": "partial",
+      "judge": "partial"
+    },
+    {
+      "job_skill": "Kafka",
+      "cv_evidence": "Docker",
       "label": "none",
-      "similarity": 0.533
+      "similarity": 0.609,
+      "thresholds": "none",
+      "judge": "none"
+    },
+    {
+      "job_skill": "PostgreSQL",
+      "cv_evidence": "OpenCV",
+      "label": "none",
+      "similarity": 0.624,
+      "thresholds": "none",
+      "judge": "none"
+    },
+    {
+      "job_skill": "FastAPI",
+      "cv_evidence": "YOLO",
+      "label": "none",
+      "similarity": 0.605,
+      "thresholds": "none",
+      "judge": "none"
+    },
+    {
+      "job_skill": "AWS",
+      "cv_evidence": "ESP32",
+      "label": "none",
+      "similarity": 0.612,
+      "thresholds": "none",
+      "judge": "none"
     },
     {
       "job_skill": "LLM APIs",
       "cv_evidence": "XGBoost",
       "label": "none",
-      "similarity": 0.531
+      "similarity": 0.531,
+      "thresholds": "none",
+      "judge": "none"
+    },
+    {
+      "job_skill": "React",
+      "cv_evidence": "PyTorch",
+      "label": "none",
+      "similarity": 0.605,
+      "thresholds": "none",
+      "judge": "none"
+    },
+    {
+      "job_skill": "Kubernetes",
+      "cv_evidence": "pandas",
+      "label": "none",
+      "similarity": 0.607,
+      "thresholds": "none",
+      "judge": "none"
+    },
+    {
+      "job_skill": "speech-to-text",
+      "cv_evidence": "LayoutLMv3",
+      "label": "none",
+      "similarity": 0.587,
+      "thresholds": "none",
+      "judge": "none"
+    },
+    {
+      "job_skill": "Java",
+      "cv_evidence": "JavaScript",
+      "label": "none",
+      "similarity": 0.697,
+      "thresholds": "partial",
+      "judge": "none"
+    },
+    {
+      "job_skill": "Excel",
+      "cv_evidence": "Linux",
+      "label": "none",
+      "similarity": 0.61,
+      "thresholds": "none",
+      "judge": "none"
+    },
+    {
+      "job_skill": "Salesforce",
+      "cv_evidence": "Python",
+      "label": "none",
+      "similarity": 0.61,
+      "thresholds": "none",
+      "judge": "none"
+    },
+    {
+      "job_skill": "Power BI",
+      "cv_evidence": "TensorRT",
+      "label": "none",
+      "similarity": 0.598,
+      "thresholds": "none",
+      "judge": "none"
+    },
+    {
+      "job_skill": "Figma",
+      "cv_evidence": "Git",
+      "label": "none",
+      "similarity": 0.621,
+      "thresholds": "none",
+      "judge": "none"
+    },
+    {
+      "job_skill": "Go",
+      "cv_evidence": "Git",
+      "label": "none",
+      "similarity": 0.616,
+      "thresholds": "none",
+      "judge": "none"
+    },
+    {
+      "job_skill": "Kafka",
+      "cv_evidence": "NumPy",
+      "label": "none",
+      "similarity": 0.533,
+      "thresholds": "none",
+      "judge": "none"
     }
   ]
 }

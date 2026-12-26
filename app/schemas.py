@@ -87,6 +87,26 @@ class MatchExplanation(BaseModel):
     gaps: list[str] = Field(default_factory=list, description="Up to 3 missing or weak requirements")
 
 
+MatchLabel = Literal["strong", "partial", "none"]
+
+
+class JudgeItem(BaseModel):
+    id: int
+    skill: str
+    candidates: list[str] = Field(description="CV texts retrieved by embeddings for this skill")
+
+
+class SkillJudgement(BaseModel):
+    id: int
+    label: MatchLabel
+    evidence: str | None = Field(default=None, description="The candidate text that shows the skill, copied exactly")
+    reason: str = Field(default="", description="A few words on why")
+
+
+class SkillJudgements(BaseModel):
+    judgements: list[SkillJudgement]
+
+
 class SkillEvidence(BaseModel):
     """A job skill credited by meaning rather than by exact name, and the CV text that earned it."""
 
@@ -94,6 +114,7 @@ class SkillEvidence(BaseModel):
     evidence: str
     similarity: float
     credit: float = Field(description="1.0 strong match, 0.5 partial (related experience)")
+    reason: str = ""
 
 
 class MatchResult(BaseModel):
@@ -106,7 +127,9 @@ class MatchResult(BaseModel):
     semantic_evidence: list[SkillEvidence] = Field(
         default_factory=list, description="Why each non-exact match was credited"
     )
-    semantic_matching: bool = Field(description="False if embeddings were unavailable (exact names only)")
+    matching_method: Literal["exact", "embeddings", "embeddings+llm_judge"] = Field(
+        description="How non-exact skills were judged; falls back step by step if a provider is down"
+    )
     experience_fit: float = Field(ge=0, le=1, description="1.0 means the minimum years are met")
     summary: str
     strengths: list[str]

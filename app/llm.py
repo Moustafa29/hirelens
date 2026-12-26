@@ -37,6 +37,8 @@ def _model_chain(model: str | None) -> list[str]:
 def litellm_completer(model: str | None = None) -> Completer:
     import litellm  # imported lazily so tests don't need network or keys
 
+    litellm.suppress_debug_info = True  # no "Provider List" banner on every failed call
+
     # Temporary provider problems worth retrying or falling back on.
     transient = (
         litellm.exceptions.ServiceUnavailableError,
@@ -59,12 +61,14 @@ def litellm_completer(model: str | None = None) -> Completer:
                     timeout=60,
                 )
                 log.info("Model %s answered", name)
+                complete.last_model = name  # which model in the chain actually answered
                 return response.choices[0].message.content
             except transient as err:
                 log.warning("Model %s failed with %s: %s", name, type(err).__name__, str(err)[:200])
                 errors.append(f"{name}: {type(err).__name__}")
         raise ProviderUnavailableError("All models unavailable: " + "; ".join(errors))
 
+    complete.last_model = None
     return complete
 
 

@@ -1,0 +1,46 @@
+job_skill,cv_evidence,label
+LLM APIs,OpenAI API,strong
+PostgreSQL,Postgres database,strong
+Kubernetes,container orchestration with K8s,strong
+semantic search,dense retrieval with embeddings over FAISS,strong
+vector database,FAISS,strong
+REST APIs,RESTful web services,strong
+computer vision,object detection with YOLO,strong
+deep learning,neural networks with PyTorch,strong
+NLP,natural language processing,strong
+CI/CD,GitHub Actions pipelines,strong
+object tracking,DeepSORT,strong
+model optimization,TensorRT INT8 quantization,strong
+retrieval-augmented generation,RAG pipeline,strong
+edge deployment,NVIDIA Jetson inference,strong
+OCR,Tesseract OCR,strong
+sentence-transformers,Hugging Face Transformers,partial
+pgvector,FAISS,partial
+PostgreSQL,SQL,partial
+FastAPI,Flask,partial
+AWS,Google Cloud Platform,partial
+Kafka,RabbitMQ,partial
+TensorFlow,PyTorch,partial
+MLOps,Docker,partial
+LangChain,LlamaIndex,partial
+Kubernetes,Docker,partial
+speech-to-text,audio classification,partial
+Spark,pandas,partial
+MongoDB,PostgreSQL,partial
+React,JavaScript,partial
+LLM fine-tuning,fine-tuned YOLOv8 with hard-negative mining,partial
+Kafka,Docker,none
+PostgreSQL,OpenCV,none
+FastAPI,YOLO,none
+AWS,ESP32,none
+LLM APIs,XGBoost,none
+React,PyTorch,none
+Kubernetes,pandas,none
+speech-to-text,LayoutLMv3,none
+Java,JavaScript,none
+Excel,Linux,none
+Salesforce,Python,none
+Power BI,TensorRT,none
+Figma,Git,none
+Go,Git,none
+Kafka,NumPy,none

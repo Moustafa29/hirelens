@@ -58,6 +58,7 @@ def litellm_completer(model: str | None = None) -> Completer:
                     num_retries=2,  # LiteLLM retries with backoff before we move to the next model
                     timeout=60,
                 )
+                log.info("Model %s answered", name)
                 return response.choices[0].message.content
             except transient as err:
                 log.warning("Model %s failed with %s: %s", name, type(err).__name__, str(err)[:200])
@@ -73,8 +74,13 @@ def extract_structured(
     system_prompt: str,
     complete: Completer,
     max_retries: int = 2,
+    check: Callable[[T], str | None] | None = None,
 ) -> T:
-    """Ask the model for JSON matching `schema`; if validation fails, show it the error and retry."""
+    """Ask the model for JSON matching `schema`; if validation fails, show it the error and retry.
+
+    `check` catches output that is valid JSON but clearly incomplete. It returns a problem
+    description (sent back to the model) or None if the output is acceptable.
+    """
     messages: list[dict] = [
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": text},
@@ -83,14 +89,17 @@ def extract_structured(
     for _ in range(max_retries + 1):
         raw = complete(messages, schema)
         try:
-            return schema.model_validate_json(raw)
+            result = schema.model_validate_json(raw)
         except ValidationError as err:
-            last_error = err
-            messages += [
-                {"role": "assistant", "content": raw},
-                {
-                    "role": "user",
-                    "content": f"That JSON failed validation:\n{err}\nReturn only corrected JSON.",
-                },
-            ]
+            last_error, problem = err, f"That JSON failed validation:\n{err}"
+        else:
+            problem = check(result) if check else None
+            if problem is None:
+                return result
+            last_error = ValueError(problem)
+            log.warning("Output failed quality check: %s", problem)
+        messages += [
+            {"role": "assistant", "content": raw},
+            {"role": "user", "content": f"{problem}\nReturn only corrected JSON."},
+        ]
     raise ExtractionError(f"No valid output after {max_retries + 1} attempts: {last_error}")

@@ -17,8 +17,32 @@ Rules:
 Return JSON that matches the provided schema."""
 
 
+MIN_TEXT_FOR_FULL_CV = 800  # characters; shorter texts may genuinely list no skills
+
+
+def completeness_check(text: str):
+    """Reject a parse that dropped most of a real CV (seen with weaker fallback models)."""
+
+    def check(profile: CVProfile) -> str | None:
+        if len(text) < MIN_TEXT_FOR_FULL_CV:
+            return None
+        missing = []
+        if not profile.skills:
+            missing.append("skills")
+        if profile.experience and not any(e.highlights for e in profile.experience):
+            missing.append("experience highlights")
+        if missing:
+            return (
+                f"Your output has no {' and no '.join(missing)}, but the CV text contains them. "
+                "Extract every field the CV states, including skills, highlights, projects and location."
+            )
+        return None
+
+    return check
+
+
 def parse_cv(text: str, complete: Completer) -> CVProfile:
-    profile = extract_structured(text, CVProfile, SYSTEM_PROMPT, complete)
+    profile = extract_structured(text, CVProfile, SYSTEM_PROMPT, complete, check=completeness_check(text))
     profile.skills = normalize_skills(profile.skills)
     for project in profile.projects:
         project.technologies = normalize_skills(project.technologies)

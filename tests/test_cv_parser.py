@@ -53,3 +53,20 @@ def test_skills_and_project_technologies_are_normalised():
 def test_gives_up_after_max_retries():
     with pytest.raises(ExtractionError):
         parse_cv("cv text", fake(["not json"] * 3))
+
+
+LONG_CV = "Moustafa Ahmed. Skills: Python, PyTorch, Docker. " * 40
+
+
+def test_incomplete_parse_of_long_cv_is_sent_back():
+    sparse = {**VALID, "skills": [], "experience": [{"title": "Junior AI Engineer", "company": "Globant"}]}
+    full = {**VALID, "experience": [{**VALID["experience"][0], "highlights": ["Fine-tuned YOLOv8"]}]}
+    complete = fake([json.dumps(sparse), json.dumps(full)])
+    profile = parse_cv(LONG_CV, complete)
+    assert profile.skills == ["Python", "PyTorch"]
+    assert "no skills and no experience highlights" in complete.calls[1][-1]["content"]
+
+
+def test_short_text_with_no_skills_is_accepted():
+    sparse = {**VALID, "skills": []}
+    assert parse_cv("Moustafa Ahmed, recent graduate.", fake([json.dumps(sparse)])).skills == []

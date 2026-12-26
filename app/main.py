@@ -3,11 +3,13 @@
 import asyncio
 import logging
 from collections.abc import Callable
+from functools import lru_cache
 from typing import TypeVar
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Form, HTTPException, UploadFile
 
+from app.embeddings import Embedder, litellm_embedder
 from app.llm import Completer, ExtractionError, ProviderUnavailableError, litellm_completer
 from app.pdf import EmptyPDFError, extract_text
 from app.schemas import CVProfile, JobRequirements, JobText, MatchRequest, MatchResult
@@ -26,6 +28,11 @@ T = TypeVar("T")
 
 def get_completer() -> Completer:
     return litellm_completer()
+
+
+@lru_cache
+def get_embedder() -> Embedder:
+    return litellm_embedder()  # one shared instance, so its embedding cache lives across requests
 
 
 async def run_llm(fn: Callable[..., T], *args) -> T:
@@ -70,9 +77,13 @@ async def parse_job_endpoint(body: JobText, complete: Completer = Depends(get_co
 
 
 @app.post("/match", response_model=MatchResult)
-async def match_endpoint(body: MatchRequest, complete: Completer = Depends(get_completer)) -> MatchResult:
+async def match_endpoint(
+    body: MatchRequest,
+    complete: Completer = Depends(get_completer),
+    embed: Embedder = Depends(get_embedder),
+) -> MatchResult:
     """Score a parsed CV against a parsed job. Paste the outputs of /cv/parse and /jobs/parse."""
-    return await run_llm(match, body.cv, body.job, complete)
+    return await run_llm(match, body.cv, body.job, complete, embed)
 
 
 @app.post("/match/upload", response_model=MatchResult)
@@ -80,10 +91,11 @@ async def match_upload_endpoint(
     file: UploadFile,
     job_text: str = Form(min_length=30),
     complete: Completer = Depends(get_completer),
+    embed: Embedder = Depends(get_embedder),
 ) -> MatchResult:
     """One step: upload a CV PDF and paste a job post. Parses both, then scores the match."""
     cv_text = await read_cv_text(file)
     # One call at a time: parallel calls burst past free-tier rate limits.
     cv = await run_llm(parse_cv, cv_text, complete)
     job = await run_llm(parse_job, job_text, complete)
-    return await run_llm(match, cv, job, complete)
+    return await run_llm(match, cv, job, complete, embed)

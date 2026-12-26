@@ -78,3 +78,84 @@ def test_match_upload_parses_both_then_scores():
     )
     assert response.status_code == 200
     assert response.json()["score"] == score_match(CV, JOB)["score"]
+
+
+# ---------- Semantic matching ----------
+
+
+def fake_embedder(known: dict[str, list[float]]):
+    """Known texts get fixed vectors; any other text gets its own unrelated direction."""
+    extra: dict[str, int] = {}
+    calls = []
+
+    def embed(texts):
+        calls.append(list(texts))
+        out = []
+        for t in texts:
+            if t in known:
+                out.append(known[t] + [0.0] * 50)
+            else:
+                vec = [0.0] * 53
+                vec[3 + extra.setdefault(t, len(extra)) % 50] = 1.0
+                out.append(vec)
+        return out
+
+    embed.calls = calls
+    return embed
+
+
+SEMANTIC_VECTORS = {
+    "pgvector": [1.0, 0.0, 0.0],
+    "FAISS": [0.95, 0.05, 0.0],  # cosine ~1.0 -> strong
+    "FastAPI": [0.0, 1.0, 0.0],
+    "Docker": [0.0, 0.72, 0.69],  # cosine ~0.72 -> partial
+}
+
+
+def test_semantic_match_gives_full_and_partial_credit_with_evidence():
+    facts = score_match(CV, JOB, fake_embedder(SEMANTIC_VECTORS))
+    assert facts["semantic_matching"] is True
+    # FastAPI is not on the CV, but Docker is related enough for half credit
+    assert facts["required_partial"] == ["FastAPI"]
+    assert facts["required_missing"] == []
+    # pgvector earns full credit from FAISS
+    assert facts["nice_to_have_matched"] == ["FAISS", "pgvector"]
+    evidence = {e.skill: e for e in facts["semantic_evidence"]}
+    assert evidence["pgvector"].evidence == "FAISS" and evidence["pgvector"].credit == 1.0
+    assert evidence["FastAPI"].evidence == "Docker" and evidence["FastAPI"].credit == 0.5
+    # required 3.5/4, nice 2/2, experience 0.7
+    assert facts["score"] == round(100 * (0.70 * 3.5 / 4 + 0.15 * 1 + 0.15 * 0.7))
+
+
+def test_unrelated_skills_stay_missing():
+    facts = score_match(CV, JOB, fake_embedder({}))
+    assert facts["required_missing"] == ["FastAPI"]
+    assert facts["semantic_evidence"] == []
+
+
+def test_only_unmatched_skills_are_embedded():
+    embed = fake_embedder(SEMANTIC_VECTORS)
+    score_match(CV, JOB, embed)
+    embedded_skills = {t for call in embed.calls for t in call} - set(CV.skills) - {"FAISS", "PostgreSQL"}
+    assert embedded_skills == {"FastAPI", "pgvector"}
+
+
+def test_embedding_outage_falls_back_to_exact_names():
+    from app.llm import ProviderUnavailableError
+
+    def down(texts):
+        raise ProviderUnavailableError("embeddings down")
+
+    facts = score_match(CV, JOB, down)
+    assert facts["semantic_matching"] is False
+    assert facts["score"] == score_match(CV, JOB)["score"]
+
+
+def test_embedding_cache_embeds_each_text_once():
+    from app.embeddings import cached
+
+    seen = []
+    embed = cached(lambda texts: (seen.extend(texts), [[1.0] for _ in texts])[1])
+    embed(["a", "b"])
+    embed(["b", "c", "c"])
+    assert seen == ["a", "b", "c"]

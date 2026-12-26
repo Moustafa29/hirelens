@@ -1,0 +1,51 @@
+"""Text embeddings through LiteLLM, with an in-process cache.
+
+Set EMBEDDING_MODEL (default "gemini/gemini-embedding-001"). It uses the same API key as the chat model.
+"""
+
+import logging
+import math
+import os
+from collections.abc import Callable
+
+from app.llm import ProviderUnavailableError
+
+log = logging.getLogger("hirelens.embeddings")
+
+# An embedder takes texts and returns one vector per text, in order. Injected so tests need no network.
+Embedder = Callable[[list[str]], list[list[float]]]
+
+
+def cosine(a: list[float], b: list[float]) -> float:
+    dot = sum(x * y for x, y in zip(a, b))
+    norm = math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b))
+    return dot / norm if norm else 0.0
+
+
+def cached(embed: Embedder) -> Embedder:
+    """Wrap an embedder so each distinct text is embedded once per process."""
+    cache: dict[str, list[float]] = {}
+
+    def embed_cached(texts: list[str]) -> list[list[float]]:
+        new = list(dict.fromkeys(t for t in texts if t not in cache))
+        if new:
+            cache.update(zip(new, embed(new)))
+        return [cache[t] for t in texts]
+
+    return embed_cached
+
+
+def litellm_embedder(model: str | None = None) -> Embedder:
+    import litellm
+
+    name = model or os.getenv("EMBEDDING_MODEL", "gemini/gemini-embedding-001")
+
+    def embed(texts: list[str]) -> list[list[float]]:
+        try:
+            response = litellm.embedding(model=name, input=texts, num_retries=2, timeout=60)
+        except Exception as err:  # any provider failure: matching falls back to exact names
+            log.warning("Embedding model %s failed with %s: %s", name, type(err).__name__, str(err)[:200])
+            raise ProviderUnavailableError(f"{name}: {type(err).__name__}") from err
+        return [item["embedding"] if isinstance(item, dict) else item.embedding for item in response.data]
+
+    return cached(embed)

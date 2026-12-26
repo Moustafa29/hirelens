@@ -5,6 +5,7 @@ e.g. "gemini/gemini-4-hydrogen" or "openai/gpt-4o-mini", plus that provider's AP
 Optional LLM_FALLBACK_MODELS (comma-separated) are tried in order when a model is busy or down.
 """
 
+import logging
 import os
 from collections.abc import Callable
 from typing import TypeVar
@@ -12,6 +13,7 @@ from typing import TypeVar
 from pydantic import BaseModel, ValidationError
 
 T = TypeVar("T", bound=BaseModel)
+log = logging.getLogger("hirelens.llm")
 
 # A completer takes chat messages and a target schema and returns the model's raw text.
 # Injecting it keeps the parsing logic testable without real API calls.
@@ -58,6 +60,7 @@ def litellm_completer(model: str | None = None) -> Completer:
                 )
                 return response.choices[0].message.content
             except transient as err:
+                log.warning("Model %s failed with %s: %s", name, type(err).__name__, str(err)[:200])
                 errors.append(f"{name}: {type(err).__name__}")
         raise ProviderUnavailableError("All models unavailable: " + "; ".join(errors))
 

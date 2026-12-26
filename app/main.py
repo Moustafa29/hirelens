@@ -1,6 +1,7 @@
 """HireLens API."""
 
 import asyncio
+import logging
 from collections.abc import Callable
 from typing import TypeVar
 
@@ -15,6 +16,7 @@ from app.services.job_parser import parse_job
 from app.services.matcher import match
 
 load_dotenv()  # reads LLM_MODEL and API keys from .env
+logging.basicConfig(level=logging.INFO)
 
 app = FastAPI(title="HireLens", description="AI CV screening and job matching")
 
@@ -81,5 +83,7 @@ async def match_upload_endpoint(
 ) -> MatchResult:
     """One step: upload a CV PDF and paste a job post. Parses both, then scores the match."""
     cv_text = await read_cv_text(file)
-    cv, job = await asyncio.gather(run_llm(parse_cv, cv_text, complete), run_llm(parse_job, job_text, complete))
+    # One call at a time: parallel calls burst past free-tier rate limits.
+    cv = await run_llm(parse_cv, cv_text, complete)
+    job = await run_llm(parse_job, job_text, complete)
     return await run_llm(match, cv, job, complete)

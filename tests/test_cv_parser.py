@@ -1,0 +1,47 @@
+import json
+
+import pytest
+
+from app.llm import ExtractionError
+from app.services.cv_parser import parse_cv
+
+VALID = {
+    "full_name": "Moustafa Ahmed",
+    "email": "test@example.com",
+    "skills": ["Python", "PyTorch"],
+    "years_of_experience": 0.7,
+    "experience": [{"title": "Junior AI Engineer", "company": "Globant", "start": "2026-01", "end": "2026-08"}],
+    "education": [{"degree": "B.Sc. Computing and Data Science", "institution": "Alexandria University"}],
+}
+
+
+def fake(outputs):
+    """A completer that returns the given outputs in order and records the calls."""
+    calls = []
+
+    def complete(messages, schema):
+        calls.append(list(messages))
+        return outputs[len(calls) - 1]
+
+    complete.calls = calls
+    return complete
+
+
+def test_parses_valid_json():
+    profile = parse_cv("cv text", fake([json.dumps(VALID)]))
+    assert profile.full_name == "Moustafa Ahmed"
+    assert profile.experience[0].company == "Globant"
+    assert profile.location is None
+
+
+def test_retries_with_validation_error_then_succeeds():
+    complete = fake(['{"email": "missing name"}', json.dumps(VALID)])
+    profile = parse_cv("cv text", complete)
+    assert profile.full_name == "Moustafa Ahmed"
+    assert len(complete.calls) == 2
+    assert "failed validation" in complete.calls[1][-1]["content"]
+
+
+def test_gives_up_after_max_retries():
+    with pytest.raises(ExtractionError):
+        parse_cv("cv text", fake(["not json"] * 3))

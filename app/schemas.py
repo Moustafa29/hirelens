@@ -1,6 +1,10 @@
 """Pydantic models shared by the API and the LLM extraction step."""
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
+
+# ---------- CVs ----------
 
 
 class Experience(BaseModel):
@@ -9,6 +13,13 @@ class Experience(BaseModel):
     start: str | None = Field(None, description="Start date as YYYY-MM or YYYY")
     end: str | None = Field(None, description="End date as YYYY-MM, YYYY or 'present'")
     highlights: list[str] = Field(default_factory=list, description="Key achievements, one per item")
+
+
+class Project(BaseModel):
+    name: str
+    description: str | None = Field(None, description="One sentence on what the project does")
+    technologies: list[str] = Field(default_factory=list)
+    highlights: list[str] = Field(default_factory=list, description="Results or notable details")
 
 
 class Education(BaseModel):
@@ -25,9 +36,36 @@ class CVProfile(BaseModel):
     phone: str | None = None
     location: str | None = None
     languages: list[str] = Field(default_factory=list)
-    skills: list[str] = Field(default_factory=list, description="Technical skills and tools")
+    skills: list[str] = Field(
+        default_factory=list, description="Tools, frameworks and languages only, not statistical methods"
+    )
     years_of_experience: float | None = Field(
         None, description="Total professional experience in years, excluding internships"
     )
     experience: list[Experience] = Field(default_factory=list)
+    projects: list[Project] = Field(default_factory=list)
     education: list[Education] = Field(default_factory=list)
+
+
+# ---------- Job descriptions ----------
+
+Seniority = Literal["intern", "junior", "mid", "senior", "lead", "unknown"]
+WorkModel = Literal["on-site", "hybrid", "remote", "unknown"]
+
+
+class JobRequirements(BaseModel):
+    """Structured view of a job post."""
+
+    title: str
+    company: str | None = None
+    location: str | None = None
+    work_model: WorkModel = "unknown"
+    seniority: Seniority = "unknown"
+    min_years_experience: float | None = Field(None, description="Minimum years asked for, if stated")
+    required_skills: list[str] = Field(default_factory=list, description="Must-have tools and technologies")
+    nice_to_have_skills: list[str] = Field(default_factory=list)
+    responsibilities: list[str] = Field(default_factory=list, description="Short phrases, one per item")
+
+
+class JobText(BaseModel):
+    text: str = Field(min_length=30, description="The full job post, pasted as plain text")

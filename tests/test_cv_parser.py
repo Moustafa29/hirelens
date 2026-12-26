@@ -42,6 +42,14 @@ def test_retries_with_validation_error_then_succeeds():
     assert "failed validation" in complete.calls[1][-1]["content"]
 
 
+def test_skills_and_project_technologies_are_normalised():
+    data = dict(VALID, skills=["pytorch", "Docker", "docker"],
+                projects=[{"name": "Bilingual RAG", "technologies": ["faiss", "hugging face"]}])
+    profile = parse_cv("cv text", fake([json.dumps(data)]))
+    assert profile.skills == ["PyTorch", "Docker"]
+    assert profile.projects[0].technologies == ["FAISS", "Hugging Face Transformers"]
+
+
 def test_gives_up_after_max_retries():
     with pytest.raises(ExtractionError):
         parse_cv("cv text", fake(["not json"] * 3))

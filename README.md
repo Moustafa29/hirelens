@@ -2,11 +2,15 @@
 
 AI CV screening and job matching service for English and Arabic CVs.
 
-**Status:** CV parsing is working. In progress: job description analysis, hybrid search with pgvector, a LangGraph agent, and a model benchmark (accuracy, latency, cost).
+**Status:** CV and job post parsing work. In progress: hybrid search with pgvector, a LangGraph agent, and a model benchmark (accuracy, latency, cost).
 
 ## What works now
 
-`POST /cv/parse` takes a PDF CV and returns structured JSON (name, contact, skills, experience, education), validated with Pydantic. If the model returns invalid JSON, it is shown the validation error and asked to fix it, up to 2 retries. Any LLM provider works through LiteLLM.
+- `POST /cv/parse` takes a PDF CV and returns structured JSON (contact details, skills, experience, projects, education).
+- `POST /jobs/parse` takes a pasted job post and returns required and nice-to-have skills, seniority, minimum years, work model and responsibilities.
+- Skill names are normalised (`pytorch`, `Torch` and `PyTorch` become one skill) so CVs and jobs can be matched.
+- Outputs are validated with Pydantic. If the model returns invalid JSON, it sees the validation error and fixes it (up to 2 retries).
+- Any LLM provider works through LiteLLM. If a model is busy, the service retries with backoff, falls back to other models, and returns a clear 503 if all are down.
 
 ## Run it
 
@@ -30,5 +34,7 @@ app/
   llm.py               provider-agnostic structured extraction with retry
   pdf.py               PDF text extraction
   services/cv_parser.py  CV parsing prompt and logic
+  services/job_parser.py job post parsing prompt and logic
+  services/skills.py     skill name normalisation
 tests/                 unit and API tests (LLM is faked)
 ```

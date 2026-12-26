@@ -2,12 +2,14 @@
 
 AI CV screening and job matching service for English and Arabic CVs.
 
-**Status:** CV and job post parsing work. In progress: hybrid search with pgvector, a LangGraph agent, and a model benchmark (accuracy, latency, cost).
+**Status:** CV parsing, job post parsing and CV-to-job matching work. In progress: ranking many CVs with pgvector hybrid search, a LangGraph agent, and a model benchmark (accuracy, latency, cost).
 
 ## What works now
 
 - `POST /cv/parse` takes a PDF CV and returns structured JSON (contact details, skills, experience, projects, education).
 - `POST /jobs/parse` takes a pasted job post and returns required and nice-to-have skills, seniority, minimum years, work model and responsibilities.
+- `POST /match` scores a parsed CV against a parsed job from 0 to 100 and explains the fit. `POST /match/upload` does it in one step from a CV PDF and a pasted job post.
+- The score is computed in code (70% required skills, 15% nice-to-haves, 15% experience), so it is consistent and testable. Project technologies count as skills. The LLM only writes the summary, strengths and gaps, using the computed facts.
 - Skill names are normalised (`pytorch`, `Torch` and `PyTorch` become one skill) so CVs and jobs can be matched.
 - Outputs are validated with Pydantic. If the model returns invalid JSON, it sees the validation error and fixes it (up to 2 retries).
 - Any LLM provider works through LiteLLM. If a model is busy, the service retries with backoff, falls back to other models, and returns a clear 503 if all are down.

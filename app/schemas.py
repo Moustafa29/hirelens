@@ -69,3 +69,30 @@ class JobRequirements(BaseModel):
 
 class JobText(BaseModel):
     text: str = Field(min_length=30, description="The full job post, pasted as plain text")
+
+
+# ---------- Matching ----------
+
+
+class MatchRequest(BaseModel):
+    cv: CVProfile
+    job: JobRequirements
+
+
+class MatchExplanation(BaseModel):
+    """What the LLM writes. Scores are computed in code, never by the model."""
+
+    summary: str = Field(description="Two sentences on overall fit, for a recruiter")
+    strengths: list[str] = Field(default_factory=list, description="Up to 3, each tied to CV evidence")
+    gaps: list[str] = Field(default_factory=list, description="Up to 3 missing or weak requirements")
+
+
+class MatchResult(BaseModel):
+    score: int = Field(ge=0, le=100)
+    required_matched: list[str]
+    required_missing: list[str]
+    nice_to_have_matched: list[str]
+    experience_fit: float = Field(ge=0, le=1, description="1.0 means the minimum years are met")
+    summary: str
+    strengths: list[str]
+    gaps: list[str]

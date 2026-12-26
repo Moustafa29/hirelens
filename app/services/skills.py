@@ -55,6 +55,8 @@ ALIASES = {
     "llm": "LLMs",
     "llms": "LLMs",
     "large language models": "LLMs",
+    "llm api": "LLM APIs",
+    "llm apis": "LLM APIs",
     "openai": "OpenAI API",
     "openai api": "OpenAI API",
     "rest": "REST APIs",

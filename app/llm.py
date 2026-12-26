@@ -1,7 +1,8 @@
 """Provider-agnostic structured extraction.
 
 Any LLM provider supported by LiteLLM works (OpenAI, Gemini, Claude, ...): set LLM_MODEL,
-e.g. "gemini/gemini-2.5-flash" or "openai/gpt-4o-mini", plus that provider's API key.
+e.g. "gemini/gemini-4-hydrogen" or "openai/gpt-4o-mini", plus that provider's API key.
+Optional LLM_FALLBACK_MODELS (comma-separated) are tried in order when a model is busy or down.
 """
 
 import os
@@ -21,19 +22,44 @@ class ExtractionError(Exception):
     """Raised when the model keeps returning output that does not match the schema."""
 
 
+class ProviderUnavailableError(Exception):
+    """Raised when every configured model is overloaded, rate-limited or unreachable."""
+
+
+def _model_chain(model: str | None) -> list[str]:
+    primary = model or os.getenv("LLM_MODEL", "gemini/gemini-4-hydrogen")
+    fallbacks = [m.strip() for m in os.getenv("LLM_FALLBACK_MODELS", "").split(",") if m.strip()]
+    return [primary, *fallbacks]
+
+
 def litellm_completer(model: str | None = None) -> Completer:
     import litellm  # imported lazily so tests don't need network or keys
 
-    model = model or os.getenv("LLM_MODEL", "gemini/gemini-2.5-flash")
+    # Temporary provider problems worth retrying or falling back on.
+    transient = (
+        litellm.exceptions.ServiceUnavailableError,
+        litellm.exceptions.RateLimitError,
+        litellm.exceptions.Timeout,
+        litellm.exceptions.APIConnectionError,
+        litellm.exceptions.InternalServerError,
+    )
+    models = _model_chain(model)
 
     def complete(messages: list[dict], schema: type[BaseModel]) -> str:
-        response = litellm.completion(
-            model=model,
-            messages=messages,
-            response_format=schema,
-            temperature=0,
-        )
-        return response.choices[0].message.content
+        errors = []
+        for name in models:
+            try:
+                response = litellm.completion(
+                    model=name,
+                    messages=messages,
+                    response_format=schema,
+                    num_retries=2,  # LiteLLM retries with backoff before we move to the next model
+                    timeout=60,
+                )
+                return response.choices[0].message.content
+            except transient as err:
+                errors.append(f"{name}: {type(err).__name__}")
+        raise ProviderUnavailableError("All models unavailable: " + "; ".join(errors))
 
     return complete
 

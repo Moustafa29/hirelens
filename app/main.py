@@ -5,7 +5,7 @@ import asyncio
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, UploadFile
 
-from app.llm import Completer, ExtractionError, litellm_completer
+from app.llm import Completer, ExtractionError, ProviderUnavailableError, litellm_completer
 from app.pdf import EmptyPDFError, extract_text
 from app.schemas import CVProfile
 from app.services.cv_parser import parse_cv
@@ -41,3 +41,9 @@ async def parse_cv_endpoint(file: UploadFile, complete: Completer = Depends(get_
         raise HTTPException(status_code=422, detail=str(err)) from err
     except ExtractionError as err:
         raise HTTPException(status_code=502, detail=str(err)) from err
+    except ProviderUnavailableError as err:
+        raise HTTPException(
+            status_code=503,
+            detail="The AI model is busy right now. Please try again in a minute.",
+            headers={"Retry-After": "60"},
+        ) from err

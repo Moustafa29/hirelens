@@ -3,6 +3,7 @@ import json
 from fastapi.testclient import TestClient
 from fpdf import FPDF
 
+from app.llm import ProviderUnavailableError
 from app.main import app, get_completer
 from tests.test_cv_parser import VALID
 
@@ -36,6 +37,18 @@ def test_rejects_non_pdf():
     client = client_with(json.dumps(VALID))
     response = client.post("/cv/parse", files={"file": ("cv.txt", b"hello", "text/plain")})
     assert response.status_code == 415
+
+
+def test_busy_provider_returns_503():
+    def busy(messages, schema):
+        raise ProviderUnavailableError("all models busy")
+
+    app.dependency_overrides[get_completer] = lambda: busy
+    response = TestClient(app).post(
+        "/cv/parse", files={"file": ("cv.pdf", make_pdf("Some CV text"), "application/pdf")}
+    )
+    assert response.status_code == 503
+    assert response.headers["retry-after"] == "60"
 
 
 def test_empty_pdf_returns_422():

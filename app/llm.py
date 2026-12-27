@@ -37,11 +37,11 @@ def _model_chain(model: str | None) -> list[str]:
     return [primary, *fallbacks]
 
 
-def litellm_completer(model: str | None = None) -> Completer:
+def _completion_with_fallback(models: list[str], **kwargs):
+    """Call litellm.completion on each model in turn until one answers. Returns (response, model)."""
     import litellm  # imported lazily so tests don't need network or keys
 
     litellm.suppress_debug_info = True  # no "Provider List" banner on every failed call
-
     # Temporary provider problems worth retrying or falling back on.
     transient = (
         litellm.exceptions.ServiceUnavailableError,
@@ -50,36 +50,59 @@ def litellm_completer(model: str | None = None) -> Completer:
         litellm.exceptions.APIConnectionError,
         litellm.exceptions.InternalServerError,
     )
+    errors = []
+    for name in models:
+        start = time.perf_counter()
+        try:
+            response = litellm.completion(
+                model=name,
+                # Few retries and a bounded timeout: a hanging model should hand over to the
+                # next one, not hold the request for minutes.
+                num_retries=int(os.getenv("LLM_RETRIES", "1")),
+                timeout=float(os.getenv("LLM_TIMEOUT", "90")),
+                **kwargs,
+            )
+            latency = (time.perf_counter() - start) * 1000
+            tin, tout = tokens(response)
+            record(Call("chat", name, True, latency, tin, tout, price(name, response, tin, tout)))
+            log.info("Model %s answered in %.0f ms (%d+%d tokens)", name, latency, tin, tout)
+            return response, name
+        except transient as err:
+            record(Call("chat", name, False, (time.perf_counter() - start) * 1000))
+            log.warning("Model %s failed with %s: %s", name, type(err).__name__, str(err)[:200])
+            errors.append(f"{name}: {type(err).__name__}")
+    raise ProviderUnavailableError("All models unavailable: " + "; ".join(errors))
+
+
+def litellm_completer(model: str | None = None) -> Completer:
     models = _model_chain(model)
 
     def complete(messages: list[dict], schema: type[BaseModel]) -> str:
-        errors = []
-        for name in models:
-            start = time.perf_counter()
-            try:
-                response = litellm.completion(
-                    model=name,
-                    messages=messages,
-                    response_format=schema,
-                    # Few retries and a short timeout: a hanging model should hand over to the
-                    # next one quickly, not hold the request for minutes.
-                    num_retries=int(os.getenv("LLM_RETRIES", "1")),
-                    timeout=float(os.getenv("LLM_TIMEOUT", "90")),
-                )
-                latency = (time.perf_counter() - start) * 1000
-                tin, tout = tokens(response)
-                record(Call("chat", name, True, latency, tin, tout, price(name, response, tin, tout)))
-                log.info("Model %s answered in %.0f ms (%d+%d tokens)", name, latency, tin, tout)
-                complete.last_model = name  # which model in the chain actually answered
-                return response.choices[0].message.content
-            except transient as err:
-                record(Call("chat", name, False, (time.perf_counter() - start) * 1000))
-                log.warning("Model %s failed with %s: %s", name, type(err).__name__, str(err)[:200])
-                errors.append(f"{name}: {type(err).__name__}")
-        raise ProviderUnavailableError("All models unavailable: " + "; ".join(errors))
+        response, name = _completion_with_fallback(models, messages=messages, response_format=schema)
+        complete.last_model = name  # which model in the chain actually answered
+        return response.choices[0].message.content
 
     complete.last_model = None
     return complete
+
+
+# A tool chat takes messages and tool definitions and returns the assistant message as a dict,
+# possibly with tool_calls. Used by the screening agent.
+ToolChat = Callable[[list[dict], list[dict]], dict]
+
+
+def litellm_tool_chat(model: str | None = None) -> ToolChat:
+    models = _model_chain(model)
+
+    def chat(messages: list[dict], tools: list[dict]) -> dict:
+        response, _ = _completion_with_fallback(models, messages=messages, tools=tools)
+        # Keep every field the provider returned (e.g. Gemini thought signatures on tool calls):
+        # the next turn must send the assistant message back unchanged.
+        message = response.choices[0].message.model_dump(exclude_none=True)
+        message.setdefault("content", "")
+        return message
+
+    return chat
 
 
 def extract_structured(

@@ -4,7 +4,7 @@
 
 AI CV screening and job matching service for English and Arabic CVs.
 
-**Status:** CV parsing, job parsing, CV-to-job matching and ranking stored candidates work. In progress: a LangGraph agent and a model benchmark (accuracy, latency, cost).
+**Status:** CV parsing, job parsing, CV-to-job matching and ranking stored candidates work. In progress: a model benchmark (accuracy, latency, cost).
 
 ## What works now
 
@@ -20,6 +20,7 @@ AI CV screening and job matching service for English and Arabic CVs.
   1. **Hybrid retrieval** over every candidate: pgvector cosine search (HNSW index) plus PostgreSQL full-text search for the job's skills, fused with reciprocal rank fusion (RRF). Semantic search finds related experience, keyword search finds exact tools, and RRF needs no score tuning.
   2. **Rerank** the top candidates with the full skill matcher. The LLM judge sees all of them in **one batched call**, so a ranking costs 2 LLM calls (job parse + judge) instead of 1 + one per candidate.
   Each result shows its retrieval rank, which retrievers found it, and matched, partial and missing skills.
+- `POST /agent/screen` runs a **LangGraph screening agent**. Unlike the fixed ranking pipeline, it decides what to do: it searches candidates, widens the search if too few are strong, opens the profiles of strong and borderline candidates to check the evidence, skips clear rejects, then writes a shortlist with a verdict, gaps and tailored interview questions for each candidate. Guardrails: three read-only tools, a step limit, the full tool trace in the response, the report may only include candidates the agent actually looked at, and scores always come from the computed match, never from the model.
 - The job parser marks up to 3 **core skills** (named in the title or stressed as "strong" or "hands-on"). They count double in the score, and missing core skills are listed first.
 - **Usage tracking:** every LLM and embedding call records tokens, latency and cost. Each response carries `X-LLM-Calls`, `X-LLM-Tokens`, `X-LLM-Cost-USD` and `X-Process-Time-Ms` headers, and `GET /stats` shows totals per model since startup, including failed calls.
 - A CV parse that is valid JSON but clearly incomplete (a long CV with no skills) is sent back to the model to fix.
@@ -82,6 +83,7 @@ app/
   services/matcher.py      CV-to-job scoring: exact, retrieve, judge
   services/skill_judge.py  LLM judge for skill matches
   services/ranker.py       hybrid retrieval with RRF, then rerank
+  services/agent.py        LangGraph screening agent with tools, trace and guardrails
   usage.py                 tokens, cost and latency per call, per request and per model
 eval/                      labelled skill pairs and the calibration script
 scripts/                   sample CV generator and bulk loader

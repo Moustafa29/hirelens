@@ -92,6 +92,7 @@ def rank(
                 required_partial=facts["required_partial"],
                 required_missing=facts["required_missing"],
                 core_missing=facts["core_missing"],
+                semantic_evidence=facts["semantic_evidence"],
                 matching_method=facts["matching_method"],
             )
         )

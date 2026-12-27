@@ -175,9 +175,48 @@ class RankedCandidate(BaseModel):
     required_partial: list[str]
     required_missing: list[str]
     core_missing: list[str] = Field(default_factory=list)
+    semantic_evidence: list[SkillEvidence] = Field(default_factory=list)
     matching_method: str
 
 
 class RankResponse(BaseModel):
     job: JobRequirements
     candidates: list[RankedCandidate]
+
+
+# ---------- Screening agent ----------
+
+
+class ShortlistEntry(BaseModel):
+    candidate_id: int
+    full_name: str | None = None
+    score: int = Field(default=0, description="Filled in by the system from the computed match")
+    verdict: Literal["interview", "maybe", "reject"]
+    why: str = Field(description="One sentence, citing concrete evidence from the CV")
+    gaps: list[str] = Field(default_factory=list, description="Missing or weak requirements, most important first")
+    interview_questions: list[str] = Field(
+        default_factory=list, description="2-3 questions that probe the gaps or verify the strongest claims"
+    )
+
+
+class ScreeningReport(BaseModel):
+    summary: str = Field(description="Two or three sentences for the hiring manager")
+    shortlist: list[ShortlistEntry]
+
+
+class AgentStep(BaseModel):
+    tool: str
+    arguments: dict
+    result_preview: str
+
+
+class ScreenRequest(BaseModel):
+    text: str = Field(min_length=30, description="The full job post, pasted as plain text")
+    max_steps: int = Field(default=6, ge=1, le=12, description="Most rounds of tool calls before the agent must decide")
+
+
+class ScreeningResponse(BaseModel):
+    job: JobRequirements
+    report: ScreeningReport
+    steps: list[AgentStep] = Field(description="Every tool call the agent made, in order")
+    stopped_early: bool = Field(description="True if the agent hit max_steps before finishing")

@@ -14,7 +14,14 @@ from fastapi.responses import JSONResponse
 
 from app.db import CandidateStore, store_from_env
 from app.embeddings import Embedder, litellm_embedder
-from app.llm import Completer, ExtractionError, ProviderUnavailableError, litellm_completer
+from app.llm import (
+    Completer,
+    ExtractionError,
+    ProviderUnavailableError,
+    ToolChat,
+    litellm_completer,
+    litellm_tool_chat,
+)
 from app.pdf import EmptyPDFError, extract_text
 from app.schemas import (
     CandidateOut,
@@ -26,7 +33,10 @@ from app.schemas import (
     MatchResult,
     RankRequest,
     RankResponse,
+    ScreeningResponse,
+    ScreenRequest,
 )
+from app.services.agent import AgentDeps, screen
 from app.services.cv_parser import parse_cv
 from app.services.job_parser import parse_job
 from app.services.matcher import match
@@ -44,6 +54,10 @@ T = TypeVar("T")
 
 def get_completer() -> Completer:
     return litellm_completer()
+
+
+def get_tool_chat() -> ToolChat:
+    return litellm_tool_chat()
 
 
 @lru_cache
@@ -228,3 +242,21 @@ async def rank_candidates(
     judge = complete if body.use_judge else None
     ranked = await run_llm(rank, job, store, embed, judge, body.top_k, body.shortlist)
     return RankResponse(job=job, candidates=ranked)
+
+
+# ---------- Agent ----------
+
+
+@app.post("/agent/screen", response_model=ScreeningResponse)
+async def screen_candidates(
+    body: ScreenRequest,
+    complete: Completer = Depends(get_completer),
+    chat: ToolChat = Depends(get_tool_chat),
+    embed: Embedder = Depends(get_embedder),
+    store: CandidateStore = Depends(get_store),
+) -> ScreeningResponse:
+    """A LangGraph agent screens stored candidates: it decides which tools to call (search, open
+    profiles, check evidence), then returns a shortlist with interview questions and its full trace."""
+    job = await run_llm(parse_job, body.text, complete)
+    deps = AgentDeps(store=store, embed=embed, complete=complete, chat=chat)
+    return await run_llm(screen, job, deps, body.max_steps)

@@ -7,15 +7,29 @@ from functools import lru_cache
 from typing import TypeVar
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, Form, HTTPException, UploadFile
+import psycopg
+from fastapi import Depends, FastAPI, Form, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse
 
 from app.embeddings import Embedder, litellm_embedder
 from app.llm import Completer, ExtractionError, ProviderUnavailableError, litellm_completer
 from app.pdf import EmptyPDFError, extract_text
-from app.schemas import CVProfile, JobRequirements, JobText, MatchRequest, MatchResult
+from app.db import CandidateStore, store_from_env
+from app.schemas import (
+    CandidateOut,
+    CandidateSummary,
+    CVProfile,
+    JobRequirements,
+    JobText,
+    MatchRequest,
+    MatchResult,
+    RankRequest,
+    RankResponse,
+)
 from app.services.cv_parser import parse_cv
 from app.services.job_parser import parse_job
 from app.services.matcher import match
+from app.services.ranker import cv_hash, cv_search_text, rank
 
 load_dotenv()  # reads LLM_MODEL and API keys from .env
 logging.basicConfig(level=logging.INFO)
@@ -49,21 +63,49 @@ async def run_llm(fn: Callable[..., T], *args) -> T:
         ) from err
 
 
+@lru_cache
+def _store() -> CandidateStore | None:
+    return store_from_env()  # connects and creates the schema once
+
+
+def get_store() -> CandidateStore:
+    store = _store()
+    if store is None:
+        raise HTTPException(status_code=503, detail="Database not configured: set DATABASE_URL in .env.")
+    return store
+
+
+@app.exception_handler(psycopg.OperationalError)
+async def database_down(request: Request, err: psycopg.OperationalError) -> JSONResponse:
+    return JSONResponse(
+        status_code=503,
+        content={"detail": "Database unavailable. Is it running? Try: docker compose up -d"},
+    )
+
+
 @app.get("/health")
 async def health() -> dict:
     return {"status": "ok"}
 
 
-async def read_cv_text(file: UploadFile) -> str:
+async def read_pdf(file: UploadFile) -> bytes:
     if file.content_type != "application/pdf":
         raise HTTPException(status_code=415, detail="Upload a PDF file.")
     data = await file.read()
     if len(data) > MAX_PDF_BYTES:
         raise HTTPException(status_code=413, detail="PDF is larger than 5 MB.")
+    return data
+
+
+def pdf_text(data: bytes) -> str:
     try:
         return extract_text(data)
     except EmptyPDFError as err:
         raise HTTPException(status_code=422, detail=str(err)) from err
+
+
+async def read_cv_text(file: UploadFile) -> str:
+    return pdf_text(await read_pdf(file))
 
 
 @app.post("/cv/parse", response_model=CVProfile)
@@ -99,3 +141,61 @@ async def match_upload_endpoint(
     cv = await run_llm(parse_cv, cv_text, complete)
     job = await run_llm(parse_job, job_text, complete)
     return await run_llm(match, cv, job, complete, embed)
+
+
+# ---------- Candidates ----------
+
+
+@app.post("/candidates", response_model=CandidateOut)
+async def add_candidate(
+    file: UploadFile,
+    complete: Completer = Depends(get_completer),
+    embed: Embedder = Depends(get_embedder),
+    store: CandidateStore = Depends(get_store),
+) -> CandidateOut:
+    """Parse a CV PDF, embed it and store it. Uploading the same PDF again costs no LLM calls."""
+    data = await read_pdf(file)
+    digest = cv_hash(data)
+    existing = await asyncio.to_thread(store.find_by_hash, digest)
+    if existing is not None:
+        return CandidateOut(id=existing, created=False, profile=await asyncio.to_thread(store.get, existing))
+    profile = await run_llm(parse_cv, pdf_text(data), complete)
+    search_text = cv_search_text(profile)
+    [vector] = await run_llm(embed, [search_text])
+    candidate_id = await asyncio.to_thread(store.add, digest, profile, search_text, vector)
+    return CandidateOut(id=candidate_id, created=True, profile=profile)
+
+
+@app.get("/candidates", response_model=list[CandidateSummary])
+async def list_candidates(store: CandidateStore = Depends(get_store)) -> list[CandidateSummary]:
+    rows = await asyncio.to_thread(store.all)
+    return [CandidateSummary(id=r.id, full_name=r.full_name, email=r.email, skills=r.skills) for r in rows]
+
+
+@app.get("/candidates/{candidate_id}", response_model=CVProfile)
+async def get_candidate(candidate_id: int, store: CandidateStore = Depends(get_store)) -> CVProfile:
+    profile = await asyncio.to_thread(store.get, candidate_id)
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Candidate not found.")
+    return profile
+
+
+@app.delete("/candidates/{candidate_id}", status_code=204)
+async def delete_candidate(candidate_id: int, store: CandidateStore = Depends(get_store)) -> None:
+    if not await asyncio.to_thread(store.delete, candidate_id):
+        raise HTTPException(status_code=404, detail="Candidate not found.")
+
+
+@app.post("/jobs/rank", response_model=RankResponse)
+async def rank_candidates(
+    body: RankRequest,
+    complete: Completer = Depends(get_completer),
+    embed: Embedder = Depends(get_embedder),
+    store: CandidateStore = Depends(get_store),
+) -> RankResponse:
+    """Rank stored candidates for a job post: hybrid retrieval (pgvector + full-text, fused with RRF),
+    then rerank the top candidates with the skill matcher."""
+    job = await run_llm(parse_job, body.text, complete)
+    judge = complete if body.use_judge else None
+    ranked = await run_llm(rank, job, store, embed, judge, body.top_k, body.shortlist)
+    return RankResponse(job=job, candidates=ranked)

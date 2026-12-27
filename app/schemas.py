@@ -134,3 +134,44 @@ class MatchResult(BaseModel):
     summary: str
     strengths: list[str]
     gaps: list[str]
+
+
+# ---------- Candidates and ranking ----------
+
+
+class CandidateOut(BaseModel):
+    id: int
+    created: bool = Field(description="False if this exact PDF was already stored (no LLM call made)")
+    profile: CVProfile
+
+
+class CandidateSummary(BaseModel):
+    id: int
+    full_name: str | None
+    email: str | None
+    skills: int
+
+
+class RankRequest(BaseModel):
+    text: str = Field(min_length=30, description="The full job post, pasted as plain text")
+    top_k: int = Field(default=5, ge=1, le=20, description="How many candidates to rerank and return")
+    shortlist: int = Field(default=20, ge=1, le=200, description="How many each retriever returns before fusion")
+    use_judge: bool = Field(default=True, description="Rerank with the LLM judge (one call per candidate)")
+
+
+class RankedCandidate(BaseModel):
+    id: int
+    full_name: str | None
+    score: int
+    retrieval_rank: int = Field(description="Position after hybrid retrieval, before reranking")
+    rrf_score: float
+    found_by: list[str] = Field(description="Which retrievers found this candidate: semantic, keyword")
+    required_matched: list[str]
+    required_partial: list[str]
+    required_missing: list[str]
+    matching_method: str
+
+
+class RankResponse(BaseModel):
+    job: JobRequirements
+    candidates: list[RankedCandidate]

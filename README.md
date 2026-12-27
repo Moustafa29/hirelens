@@ -2,7 +2,7 @@
 
 AI CV screening and job matching service for English and Arabic CVs.
 
-**Status:** CV parsing, job post parsing and CV-to-job matching work. In progress: ranking many CVs with pgvector hybrid search, a LangGraph agent, and a model benchmark (accuracy, latency, cost).
+**Status:** CV parsing, job parsing, CV-to-job matching and ranking stored candidates work. In progress: a LangGraph agent and a model benchmark (accuracy, latency, cost).
 
 ## What works now
 
@@ -13,12 +13,25 @@ AI CV screening and job matching service for English and Arabic CVs.
 - Skills are matched by meaning, not only by name, with **retrieve then judge**. Embeddings find the 3 CV texts (skills, technologies, highlights) most related to each unmatched skill, then one LLM call labels every skill strong, partial or none, citing only those texts. Strong earns full credit, partial half, and the evidence is returned.
 - Why a judge: on 45 labelled skill pairs, embedding similarity could not separate "same skill" from "related skill" (strong pairs averaged 0.692, related pairs 0.674, and Java vs JavaScript scored 0.697). The best similarity thresholds reached 66.7% accuracy. Run `python -m eval.calibrate` to compare thresholds and the judge on the same pairs. The judge's prompt examples are kept out of the eval set, and a test checks it.
 - If a provider is down, matching degrades instead of failing: judge, then similarity thresholds, then exact names. The response says which method was used.
+- `POST /candidates` stores a parsed CV in PostgreSQL with its embedding (pgvector). The PDF's SHA-256 hash is stored too, so uploading the same CV again costs no LLM calls.
+- `POST /jobs/rank` ranks stored candidates for a job post in two stages:
+  1. **Hybrid retrieval** over every candidate: pgvector cosine search (HNSW index) plus PostgreSQL full-text search for the job's skills, fused with reciprocal rank fusion (RRF). Semantic search finds related experience, keyword search finds exact tools, and RRF needs no score tuning.
+  2. **Rerank** the top candidates with the full skill matcher and LLM judge.
+  Each result shows its retrieval rank, which retrievers found it, and matched, partial and missing skills.
 - A CV parse that is valid JSON but clearly incomplete (a long CV with no skills) is sent back to the model to fix.
 - Skill names are normalised (`pytorch`, `Torch` and `PyTorch` become one skill) so CVs and jobs can be matched.
 - Outputs are validated with Pydantic. If the model returns invalid JSON, it sees the validation error and fixes it (up to 2 retries).
 - Any LLM provider works through LiteLLM. If a model is busy, the service retries with backoff, falls back to other models, and returns a clear 503 if all are down.
 
 ## Run it
+
+Start PostgreSQL with pgvector (needs Docker):
+
+```bash
+docker compose up -d
+```
+
+Then the app:
 
 ```bash
 python -m venv .venv
@@ -31,16 +44,33 @@ uvicorn app.main:app --reload
 
 Open http://127.0.0.1:8000/docs and try `/cv/parse` with a PDF.
 
+To try ranking with fictional sample CVs, keep the server running and in another terminal:
+
+```bash
+python -m scripts.make_sample_cvs           # writes 6 sample CVs to eval/sample_cvs/
+python -m scripts.load_cvs eval/sample_cvs  # uploads them to /candidates
+```
+
+Then paste a job post into `/jobs/rank`. Database tests run when `TEST_DATABASE_URL` is set (see `.env.example`).
+
 ## Layout
 
 ```
 app/
-  main.py              FastAPI app and routes
-  schemas.py           Pydantic models
-  llm.py               provider-agnostic structured extraction with retry
-  pdf.py               PDF text extraction
-  services/cv_parser.py  CV parsing prompt and logic
-  services/job_parser.py job post parsing prompt and logic
-  services/skills.py     skill name normalisation
-tests/                 unit and API tests (LLM is faked)
+  main.py                  FastAPI app and routes
+  schemas.py               Pydantic models
+  llm.py                   provider-agnostic structured extraction, retries and fallback models
+  embeddings.py            embeddings through LiteLLM, with a cache
+  db.py                    PostgreSQL + pgvector candidate store, vector and full-text search
+  pdf.py                   PDF text extraction
+  services/cv_parser.py    CV parsing prompt and completeness check
+  services/job_parser.py   job post parsing prompt
+  services/skills.py       skill name normalisation
+  services/matcher.py      CV-to-job scoring: exact, retrieve, judge
+  services/skill_judge.py  LLM judge for skill matches
+  services/ranker.py       hybrid retrieval with RRF, then rerank
+eval/                      labelled skill pairs and the calibration script
+scripts/                   sample CV generator and bulk loader
+tests/                     unit, API and database tests (LLM and embeddings are faked)
+docker-compose.yml         PostgreSQL 16 with pgvector
 ```

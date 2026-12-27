@@ -18,7 +18,7 @@ Embedder = Callable[[list[str]], list[list[float]]]
 
 
 def cosine(a: list[float], b: list[float]) -> float:
-    dot = sum(x * y for x, y in zip(a, b))
+    dot = sum(x * y for x, y in zip(a, b, strict=True))
     norm = math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b))
     return dot / norm if norm else 0.0
 
@@ -30,7 +30,7 @@ def cached(embed: Embedder) -> Embedder:
     def embed_cached(texts: list[str]) -> list[list[float]]:
         new = list(dict.fromkeys(t for t in texts if t not in cache))
         if new:
-            cache.update(zip(new, embed(new)))
+            cache.update(zip(new, embed(new), strict=True))
         return [cache[t] for t in texts]
 
     return embed_cached
@@ -49,9 +49,7 @@ def litellm_embedder(model: str | None = None) -> Embedder:
 
     def embed(texts: list[str]) -> list[list[float]]:
         try:
-            response = litellm.embedding(
-                model=name, input=texts, dimensions=embedding_dim(), num_retries=2, timeout=60
-            )
+            response = litellm.embedding(model=name, input=texts, dimensions=embedding_dim(), num_retries=2, timeout=60)
         except Exception as err:  # any provider failure: matching falls back to exact names
             log.warning("Embedding model %s failed with %s: %s", name, type(err).__name__, str(err)[:200])
             raise ProviderUnavailableError(f"{name}: {type(err).__name__}") from err

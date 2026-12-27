@@ -17,7 +17,7 @@ def make_pdf(text: str) -> bytes:
 
 
 def client_with(output: str) -> TestClient:
-    app.dependency_overrides[get_completer] = lambda: (lambda messages, schema: output)
+    app.dependency_overrides[get_completer] = lambda: lambda messages, schema: output
     return TestClient(app)
 
 

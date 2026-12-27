@@ -84,8 +84,8 @@ def test_rank_only_reranks_top_k():
 
 def client_with_store(store, llm_output: str = json.dumps(VALID)) -> TestClient:
     app.dependency_overrides[get_store] = lambda: store
-    app.dependency_overrides[get_completer] = lambda: (lambda m, s: llm_output)
-    app.dependency_overrides[get_embedder] = lambda: (lambda texts: [[0.5, 0.5] for _ in texts])
+    app.dependency_overrides[get_completer] = lambda: lambda m, s: llm_output
+    app.dependency_overrides[get_embedder] = lambda: lambda texts: [[0.5, 0.5] for _ in texts]
     return TestClient(app)
 
 
@@ -103,7 +103,9 @@ def test_same_pdf_twice_is_parsed_once():
 def test_rank_endpoint():
     job_json = JOB.model_dump_json()
     client = client_with_store(FakeStore(PROFILES, semantic=[1, 2], keyword=[1]), job_json)
-    response = client.post("/jobs/rank", json={"text": "Backend Engineer. Python, FastAPI and PostgreSQL.", "use_judge": False})
+    response = client.post(
+        "/jobs/rank", json={"text": "Backend Engineer. Python, FastAPI and PostgreSQL.", "use_judge": False}
+    )
     assert response.status_code == 200
     body = response.json()
     assert body["job"]["title"] == "Backend Engineer"

@@ -62,13 +62,13 @@ def summarise(rows: list[dict], strong: float, partial: float) -> dict:
 
 def metrics(rows: list[dict], predicted: list[str]) -> dict:
     confusion = {t: {p: 0 for p in LABELS} for t in LABELS}
-    for r, guess in zip(rows, predicted):
+    for r, guess in zip(rows, predicted, strict=True):
         confusion[r["label"]][guess] += 1
     correct = sum(confusion[t][t] for t in LABELS)
     return {
         "accuracy": round(correct / len(rows), 3),
         "false_credit": confusion["none"]["strong"] + confusion["none"]["partial"],
-        "error_cost": sum(COST[r["label"]][g] for r, g in zip(rows, predicted)),
+        "error_cost": sum(COST[r["label"]][g] for r, g in zip(rows, predicted, strict=True)),
         "confusion": confusion,
     }
 
@@ -104,12 +104,9 @@ def main() -> None:
     model = os.getenv("EMBEDDING_MODEL", "gemini/gemini-embedding-001")
     pairs = load_pairs()
     texts = list(dict.fromkeys(t for p in pairs for t in (p["job_skill"], p["cv_evidence"])))
-    vectors = dict(zip(texts, litellm_embedder(model)(texts)))
+    vectors = dict(zip(texts, litellm_embedder(model)(texts), strict=True))
 
-    rows = [
-        {**p, "similarity": round(cosine(vectors[p["job_skill"]], vectors[p["cv_evidence"]]), 3)}
-        for p in pairs
-    ]
+    rows = [{**p, "similarity": round(cosine(vectors[p["job_skill"]], vectors[p["cv_evidence"]]), 3)} for p in pairs]
     strong, partial, _ = best_thresholds(rows)
     threshold_pred = [predict(r["similarity"], strong, partial) for r in rows]
     report = {
@@ -126,7 +123,7 @@ def main() -> None:
         report["llm_judge"] = {"llm_model": answered_by, **metrics(rows, judge_pred)}
     report["rows"] = [
         {**r, "thresholds": t, **({"judge": judge_pred[i]} if judge_pred else {})}
-        for i, (r, t) in enumerate(zip(rows, threshold_pred))
+        for i, (r, t) in enumerate(zip(rows, threshold_pred, strict=True))
     ]
 
     out = HERE / "results" / "calibration.json"
@@ -137,17 +134,23 @@ def main() -> None:
     for r in sorted(report["rows"], key=lambda r: -r["similarity"]):
         j = r.get("judge", "-")
         flags = ("T" if r["thresholds"] != r["label"] else " ") + ("J" if j not in ("-", r["label"]) else " ")
-        print(f"{r['similarity']:>6.3f}  {r['label']:8} {r['thresholds']:8} {j:8} {r['job_skill']} | {r['cv_evidence']}  {flags}")
+        pair = f"{r['job_skill']} | {r['cv_evidence']}"
+        print(f"{r['similarity']:>6.3f}  {r['label']:8} {r['thresholds']:8} {j:8} {pair}  {flags}")
     print("\n(T = thresholds wrong, J = judge wrong)")
     print(f"Similarity by label: {report['thresholds']['similarity_by_label']}")
     t = report["thresholds"]
-    print(f"\nThresholds {strong}/{partial}: accuracy {t['accuracy']}, false credit {t['false_credit']}, cost {t['error_cost']}")
+
+    def line(m: dict) -> str:
+        return f"accuracy {m['accuracy']}, false credit {m['false_credit']}, cost {m['error_cost']}"
+
+    print(f"\nThresholds {strong}/{partial}: {line(t)}")
     if judge_pred:
         j = report["llm_judge"]
-        print(f"LLM judge ({report['llm_judge']['llm_model']}): accuracy {j['accuracy']}, false credit {j['false_credit']}, cost {j['error_cost']}")
+        print(f"LLM judge ({j['llm_model']}): {line(j)}")
     print("\nFallback thresholds for .env (used only if the judge is down):")
     print(f"SEMANTIC_STRONG={strong}\nSEMANTIC_PARTIAL={partial}")
     print(f"\nSaved {out}")
+
 
 if __name__ == "__main__":
     main()

@@ -19,7 +19,7 @@ import os
 
 from app.embeddings import Embedder, cosine
 from app.llm import Completer, ExtractionError, ProviderUnavailableError, extract_structured
-from app.schemas import CVProfile, JudgeItem, JobRequirements, MatchExplanation, MatchResult, SkillEvidence
+from app.schemas import CVProfile, JobRequirements, JudgeItem, MatchExplanation, MatchResult, SkillEvidence
 from app.services.skill_judge import judge
 
 log = logging.getLogger("hirelens.matcher")
@@ -82,8 +82,10 @@ def retrieve(skills: list[str], evidence: list[str], embed: Embedder, k: int = T
     vectors = embed(skills + evidence)
     skill_vecs, evidence_vecs = vectors[: len(skills)], vectors[len(skills) :]
     out = {}
-    for skill, vec in zip(skills, skill_vecs):
-        ranked = sorted(((t, cosine(vec, e)) for t, e in zip(evidence, evidence_vecs)), key=lambda x: -x[1])
+    for skill, vec in zip(skills, skill_vecs, strict=True):
+        ranked = sorted(
+            ((t, cosine(vec, e)) for t, e in zip(evidence, evidence_vecs, strict=True)), key=lambda x: -x[1]
+        )
         out[skill] = ranked[:k]
         log.info("Best evidence for %r: %.3f %r", skill, ranked[0][1], ranked[0][0][:80])
     return out

@@ -1,5 +1,7 @@
 # HireLens
 
+[![CI](https://github.com/Moustafa29/hirelens/actions/workflows/ci.yml/badge.svg)](https://github.com/Moustafa29/hirelens/actions/workflows/ci.yml)
+
 AI CV screening and job matching service for English and Arabic CVs.
 
 **Status:** CV parsing, job parsing, CV-to-job matching and ranking stored candidates work. In progress: a LangGraph agent and a model benchmark (accuracy, latency, cost).
@@ -36,9 +38,10 @@ Then the app:
 ```bash
 python -m venv .venv
 .venv\Scripts\activate          # Windows  (macOS/Linux: source .venv/bin/activate)
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 copy .env.example .env          # then put your API key in .env
 pytest                          # tests run without any API key
+ruff check . && ruff format --check .
 uvicorn app.main:app --reload
 ```
 
@@ -51,7 +54,15 @@ python -m scripts.make_sample_cvs           # writes 6 sample CVs to eval/sample
 python -m scripts.load_cvs eval/sample_cvs  # uploads them to /candidates
 ```
 
-Then paste a job post into `/jobs/rank`. Database tests run when `TEST_DATABASE_URL` is set (see `.env.example`).
+Then paste a job post into `/jobs/rank`.
+
+To run the API in Docker too (on port 8080):
+
+```bash
+docker compose --profile app up -d --build
+```
+
+CI (GitHub Actions) runs lint, all tests against a real PostgreSQL with pgvector, and a Docker build on every push. Database tests run when `TEST_DATABASE_URL` is set (see `.env.example`).
 
 ## Layout
 
@@ -72,5 +83,7 @@ app/
 eval/                      labelled skill pairs and the calibration script
 scripts/                   sample CV generator and bulk loader
 tests/                     unit, API and database tests (LLM and embeddings are faked)
-docker-compose.yml         PostgreSQL 16 with pgvector
+docker-compose.yml         PostgreSQL 16 with pgvector, and the API (profile "app")
+Dockerfile                 API image (non-root, with health check)
+.github/workflows/ci.yml   lint, tests with PostgreSQL, Docker build
 ```

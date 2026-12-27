@@ -21,7 +21,5 @@ Return JSON that matches the provided schema."""
 def parse_job(text: str, complete: Completer) -> JobRequirements:
     job = extract_structured(text, JobRequirements, SYSTEM_PROMPT, complete)
     job.required_skills = normalize_skills(job.required_skills)
-    job.nice_to_have_skills = [
-        s for s in normalize_skills(job.nice_to_have_skills) if s not in job.required_skills
-    ]
+    job.nice_to_have_skills = [s for s in normalize_skills(job.nice_to_have_skills) if s not in job.required_skills]
     return job

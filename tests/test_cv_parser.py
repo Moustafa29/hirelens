@@ -43,8 +43,11 @@ def test_retries_with_validation_error_then_succeeds():
 
 
 def test_skills_and_project_technologies_are_normalised():
-    data = dict(VALID, skills=["pytorch", "Docker", "docker"],
-                projects=[{"name": "Bilingual RAG", "technologies": ["faiss", "hugging face"]}])
+    data = dict(
+        VALID,
+        skills=["pytorch", "Docker", "docker"],
+        projects=[{"name": "Bilingual RAG", "technologies": ["faiss", "hugging face"]}],
+    )
     profile = parse_cv("cv text", fake([json.dumps(data)]))
     assert profile.skills == ["PyTorch", "Docker"]
     assert profile.projects[0].technologies == ["FAISS", "Hugging Face Transformers"]

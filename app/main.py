@@ -6,15 +6,15 @@ from collections.abc import Callable
 from functools import lru_cache
 from typing import TypeVar
 
-from dotenv import load_dotenv
 import psycopg
+from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
 
+from app.db import CandidateStore, store_from_env
 from app.embeddings import Embedder, litellm_embedder
 from app.llm import Completer, ExtractionError, ProviderUnavailableError, litellm_completer
 from app.pdf import EmptyPDFError, extract_text
-from app.db import CandidateStore, store_from_env
 from app.schemas import (
     CandidateOut,
     CandidateSummary,

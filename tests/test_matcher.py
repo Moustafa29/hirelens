@@ -52,7 +52,7 @@ def test_match_uses_llm_only_for_text_and_caps_lists():
 
 
 def test_match_endpoint():
-    app.dependency_overrides[get_completer] = lambda: (lambda m, s: json.dumps(EXPLANATION))
+    app.dependency_overrides[get_completer] = lambda: lambda m, s: json.dumps(EXPLANATION)
     response = TestClient(app).post("/match", json={"cv": CV.model_dump(), "job": JOB.model_dump()})
     assert response.status_code == 200
     assert response.json()["required_missing"] == ["FastAPI"]
@@ -171,15 +171,19 @@ def judging_completer(labels: dict[str, str]):
     def complete(messages, schema):
         if schema is SkillJudgements:
             items = json.loads(messages[1]["content"])
-            return json.dumps({"judgements": [
+            return json.dumps(
                 {
-                    "id": it["id"],
-                    "label": labels.get(it["skill"], "none"),
-                    "evidence": None if labels.get(it["skill"], "none") == "none" else it["candidates"][0],
-                    "reason": "test",
+                    "judgements": [
+                        {
+                            "id": it["id"],
+                            "label": labels.get(it["skill"], "none"),
+                            "evidence": None if labels.get(it["skill"], "none") == "none" else it["candidates"][0],
+                            "reason": "test",
+                        }
+                        for it in items
+                    ]
                 }
-                for it in items
-            ]})
+            )
         return json.dumps(EXPLANATION)
 
     return complete

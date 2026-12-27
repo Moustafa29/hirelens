@@ -23,9 +23,7 @@ def main() -> None:
     with httpx.Client(base_url=API, timeout=400) as client:
         for pdf in pdfs:
             try:
-                response = client.post(
-                    "/candidates", files={"file": (pdf.name, pdf.read_bytes(), "application/pdf")}
-                )
+                response = client.post("/candidates", files={"file": (pdf.name, pdf.read_bytes(), "application/pdf")})
             except httpx.TimeoutException:
                 print(f"{pdf.name}: timed out; run the script again (stored CVs are skipped)")
                 continue

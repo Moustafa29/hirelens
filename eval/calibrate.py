@@ -81,15 +81,15 @@ def ranges(rows: list[dict]) -> dict:
     return {"similarity_by_label": out}
 
 
-def run_judge(pairs: list[dict]) -> list[str]:
+def run_judge(pairs: list[dict], complete=None) -> tuple[list[str], str | None]:
     from app.llm import litellm_completer
     from app.schemas import JudgeItem
     from app.services.skill_judge import judge
 
     items = [JudgeItem(id=i, skill=p["job_skill"], candidates=[p["cv_evidence"]]) for i, p in enumerate(pairs)]
-    complete = litellm_completer()
+    complete = complete or litellm_completer()
     verdicts = judge(items, complete)
-    return [verdicts[i].label for i in range(len(pairs))], complete.last_model
+    return [verdicts[i].label for i in range(len(pairs))], getattr(complete, "last_model", None)
 
 
 def load_pairs(path: Path = HERE / "skill_pairs.csv") -> list[dict]:

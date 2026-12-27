@@ -5,12 +5,13 @@ import logging
 import time
 from collections.abc import Callable
 from functools import lru_cache
+from pathlib import Path
 from typing import TypeVar
 
 import psycopg
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Form, HTTPException, Request, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from app.db import CandidateStore, store_from_env
 from app.embeddings import Embedder, litellm_embedder
@@ -36,6 +37,7 @@ from app.schemas import (
     ScreeningResponse,
     ScreenRequest,
 )
+from app.security import require_api_key, warn_if_open
 from app.services.agent import AgentDeps, screen
 from app.services.cv_parser import parse_cv
 from app.services.job_parser import parse_job
@@ -47,6 +49,8 @@ load_dotenv()  # reads LLM_MODEL and API keys from .env
 logging.basicConfig(level=logging.INFO)
 
 app = FastAPI(title="HireLens", description="AI CV screening and job matching")
+warn_if_open()
+PROTECTED = [Depends(require_api_key)]
 
 MAX_PDF_BYTES = 5 * 1024 * 1024
 T = TypeVar("T")
@@ -120,10 +124,19 @@ async def track_usage(request: Request, call_next):
     return response
 
 
-@app.get("/stats")
+@app.get("/stats", dependencies=PROTECTED)
 async def stats() -> dict:
     """LLM and embedding usage per model since the server started: calls, failures, latency, tokens, cost."""
     return STATS.snapshot()
+
+
+STATIC = Path(__file__).parent / "static"
+
+
+@app.get("/", include_in_schema=False)
+async def index() -> FileResponse:
+    """The web page. It holds no data; every call it makes goes through the API (and its key)."""
+    return FileResponse(STATIC / "index.html")
 
 
 @app.get("/health")
@@ -151,17 +164,17 @@ async def read_cv_text(file: UploadFile) -> str:
     return pdf_text(await read_pdf(file))
 
 
-@app.post("/cv/parse", response_model=CVProfile)
+@app.post("/cv/parse", response_model=CVProfile, dependencies=PROTECTED)
 async def parse_cv_endpoint(file: UploadFile, complete: Completer = Depends(get_completer)) -> CVProfile:
     return await run_llm(parse_cv, await read_cv_text(file), complete)
 
 
-@app.post("/jobs/parse", response_model=JobRequirements)
+@app.post("/jobs/parse", response_model=JobRequirements, dependencies=PROTECTED)
 async def parse_job_endpoint(body: JobText, complete: Completer = Depends(get_completer)) -> JobRequirements:
     return await run_llm(parse_job, body.text, complete)
 
 
-@app.post("/match", response_model=MatchResult)
+@app.post("/match", response_model=MatchResult, dependencies=PROTECTED)
 async def match_endpoint(
     body: MatchRequest,
     complete: Completer = Depends(get_completer),
@@ -171,7 +184,7 @@ async def match_endpoint(
     return await run_llm(match, body.cv, body.job, complete, embed)
 
 
-@app.post("/match/upload", response_model=MatchResult)
+@app.post("/match/upload", response_model=MatchResult, dependencies=PROTECTED)
 async def match_upload_endpoint(
     file: UploadFile,
     job_text: str = Form(min_length=30),
@@ -189,7 +202,7 @@ async def match_upload_endpoint(
 # ---------- Candidates ----------
 
 
-@app.post("/candidates", response_model=CandidateOut)
+@app.post("/candidates", response_model=CandidateOut, dependencies=PROTECTED)
 async def add_candidate(
     file: UploadFile,
     complete: Completer = Depends(get_completer),
@@ -209,13 +222,13 @@ async def add_candidate(
     return CandidateOut(id=candidate_id, created=True, profile=profile)
 
 
-@app.get("/candidates", response_model=list[CandidateSummary])
+@app.get("/candidates", response_model=list[CandidateSummary], dependencies=PROTECTED)
 async def list_candidates(store: CandidateStore = Depends(get_store)) -> list[CandidateSummary]:
     rows = await asyncio.to_thread(store.all)
     return [CandidateSummary(id=r.id, full_name=r.full_name, email=r.email, skills=r.skills) for r in rows]
 
 
-@app.get("/candidates/{candidate_id}", response_model=CVProfile)
+@app.get("/candidates/{candidate_id}", response_model=CVProfile, dependencies=PROTECTED)
 async def get_candidate(candidate_id: int, store: CandidateStore = Depends(get_store)) -> CVProfile:
     profile = await asyncio.to_thread(store.get, candidate_id)
     if profile is None:
@@ -223,13 +236,13 @@ async def get_candidate(candidate_id: int, store: CandidateStore = Depends(get_s
     return profile
 
 
-@app.delete("/candidates/{candidate_id}", status_code=204)
+@app.delete("/candidates/{candidate_id}", status_code=204, dependencies=PROTECTED)
 async def delete_candidate(candidate_id: int, store: CandidateStore = Depends(get_store)) -> None:
     if not await asyncio.to_thread(store.delete, candidate_id):
         raise HTTPException(status_code=404, detail="Candidate not found.")
 
 
-@app.post("/jobs/rank", response_model=RankResponse)
+@app.post("/jobs/rank", response_model=RankResponse, dependencies=PROTECTED)
 async def rank_candidates(
     body: RankRequest,
     complete: Completer = Depends(get_completer),
@@ -247,7 +260,7 @@ async def rank_candidates(
 # ---------- Agent ----------
 
 
-@app.post("/agent/screen", response_model=ScreeningResponse)
+@app.post("/agent/screen", response_model=ScreeningResponse, dependencies=PROTECTED)
 async def screen_candidates(
     body: ScreenRequest,
     complete: Completer = Depends(get_completer),

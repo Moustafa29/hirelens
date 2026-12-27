@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HireLens</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #fbfbf9;
+    --sheet: #ffffff;
+    --ink: #1c2430;
+    --ink-soft: #5b6573;
+    --rule: #dfe2e6;
+    --mark: #ffe46b;        /* highlighter: has the skill */
+    --mark-soft: #fff3b8;   /* half highlight: related experience */
+    --action: #2446a8;
+    --danger: #a3302a;
+    --serif: "Newsreader", Georgia, "Times New Roman", serif;
+    --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font: 15px/1.5 var(--sans);
+  }
+  button, input, textarea { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
+
+  header {
+    display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: baseline; justify-content: space-between;
+    padding: 20px 32px; border-bottom: 1px solid var(--rule); background: var(--sheet);
+  }
+  .brand { display: flex; align-items: baseline; gap: 14px; }
+  .brand h1 { margin: 0; font: 600 28px/1 var(--serif); letter-spacing: -0.01em; }
+  .brand p { margin: 0; color: var(--ink-soft); }
+  .key { display: flex; align-items: center; gap: 8px; color: var(--ink-soft); font-size: 14px; }
+  .key input { width: 180px; padding: 6px 10px; border: 1px solid var(--rule); border-radius: 4px; background: var(--paper); }
+
+  main { display: grid; grid-template-columns: minmax(260px, 320px) 1fr; min-height: calc(100vh - 73px); }
+  aside { border-right: 1px solid var(--rule); padding: 24px; background: var(--sheet); }
+  section.work { padding: 24px 32px 64px; max-width: 980px; }
+  h2 { font: 600 20px/1.3 var(--serif); margin: 0 0 12px; }
+  .hint { color: var(--ink-soft); font-size: 14px; margin: 0 0 12px; }
+
+  .drop {
+    display: block; border: 1.5px dashed var(--rule); border-radius: 6px; padding: 18px; text-align: center;
+    color: var(--ink-soft); cursor: pointer; background: var(--paper);
+  }
+  .drop.over { border-color: var(--action); color: var(--action); }
+  .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .drop strong { color: var(--ink); font-weight: 500; }
+  ul.plain { list-style: none; margin: 12px 0 0; padding: 0; }
+  .uploads li { font-size: 14px; color: var(--ink-soft); padding: 2px 0; }
+  .uploads li.ok { color: var(--ink); }
+  .uploads li.err { color: var(--danger); }
+  .pool li {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+    padding: 9px 0; border-bottom: 1px solid var(--rule);
+  }
+  .pool .who { font-family: var(--serif); font-size: 17px; }
+  .pool .meta { color: var(--ink-soft); font-size: 13px; }
+  .linkish { background: none; border: 0; padding: 0; color: var(--ink-soft); font-size: 13px; cursor: pointer; text-decoration: underline; }
+  .linkish.confirm { color: var(--danger); }
+
+  textarea {
+    width: 100%; min-height: 150px; resize: vertical; padding: 12px 14px; line-height: 1.55;
+    border: 1px solid var(--rule); border-radius: 6px; background: var(--sheet);
+  }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 12px 0 28px; }
+  .btn {
+    padding: 9px 16px; border-radius: 5px; border: 1px solid var(--action); cursor: pointer; font-weight: 500;
+    background: var(--action); color: #fff;
+  }
+  .btn.quiet { background: transparent; color: var(--action); }
+  .btn:disabled { opacity: .55; cursor: progress; }
+  .status { color: var(--ink-soft); font-size: 14px; }
+  .error { color: var(--danger); font-size: 14px; }
+
+  /* The parsed job: what the page will judge candidates against */
+  .job { padding: 16px 0 4px; border-top: 1px solid var(--rule); margin-bottom: 8px; }
+  .job h3 { font: 600 22px/1.25 var(--serif); margin: 0 0 4px; }
+  .job .facts { color: var(--ink-soft); font-size: 14px; margin: 0 0 10px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--ink-soft); margin: 10px 0 0; }
+
+  /* Skills as words on a page, marked with a highlighter */
+  .skills { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 6px 0; line-height: 1.9; }
+  .sk { padding: 0 3px; border-radius: 2px; white-space: nowrap; }
+  .sk.core { font-weight: 600; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+  .sk.has { background: var(--mark); }
+  .sk.part { background: linear-gradient(to top, var(--mark-soft) 55%, transparent 55%); }
+  .sk.miss { color: var(--ink-soft); }
+  .sk.nice { font-style: italic; }
+
+  .result { padding: 18px 0; border-top: 1px solid var(--rule); }
+  .result .top { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; align-items: baseline; }
+  .result .name { font: 600 22px/1.2 var(--serif); margin: 0; }
+  .result .score { font: 600 34px/1 var(--serif); font-variant-numeric: tabular-nums; }
+  .result .score small { font: 400 14px var(--sans); color: var(--ink-soft); }
+  .result .sub { color: var(--ink-soft); font-size: 14px; margin: 0; }
+  .verdict { font: 500 14px var(--sans); padding: 2px 8px; border-radius: 3px; border: 1px solid currentColor; margin-left: 10px; vertical-align: 3px; }
+  .verdict.interview { color: #1d6b3a; }
+  .verdict.maybe { color: #8a5a00; }
+  .verdict.reject { color: var(--ink-soft); }
+  .why { font-family: var(--serif); font-size: 17px; line-height: 1.55; margin: 8px 0; max-width: 68ch; }
+  .questions { margin: 6px 0 0; padding-left: 20px; max-width: 70ch; }
+  .questions li { margin: 3px 0; }
+  details { margin-top: 8px; }
+  summary { cursor: pointer; color: var(--action); font-size: 14px; }
+  .evidence { margin: 8px 0 0; padding: 0; list-style: none; font-size: 14px; max-width: 72ch; }
+  .evidence li { padding: 5px 0; border-bottom: 1px dotted var(--rule); }
+  .evidence b { font-weight: 600; }
+  .evidence q { color: var(--ink-soft); }
+  .trace { counter-reset: step; list-style: none; padding: 0; margin: 8px 0 0; font-size: 14px; }
+  .trace li { counter-increment: step; padding: 6px 0 6px 30px; position: relative; border-bottom: 1px dotted var(--rule); }
+  .trace li::before { content: counter(step); position: absolute; left: 0; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+  .trace code { font-size: 13px; }
+  .summary { font-family: var(--serif); font-size: 19px; line-height: 1.55; max-width: 66ch; margin: 4px 0 8px; }
+  .usage { color: var(--ink-soft); font-size: 13px; margin-top: 18px; }
+  .empty { color: var(--ink-soft); padding: 24px 0; border-top: 1px solid var(--rule); max-width: 60ch; }
+
+  @media (max-width: 760px) {
+    main { grid-template-columns: 1fr; }
+    aside { border-right: 0; border-bottom: 1px solid var(--rule); }
+    header, section.work { padding-left: 18px; padding-right: 18px; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    details[open] > *:not(summary) { animation: open .18s ease-out; }
+    @keyframes open { from { opacity: 0; transform: translateY(-3px); } }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>HireLens</h1>
+    <p>Screen CVs against a job post, with the evidence for every match.</p>
+  </div>
+  <label class="key">API key
+    <input id="apiKey" type="password" autocomplete="off" placeholder="Only if the server asks">
+  </label>
+</header>
+
+<main>
+  <aside>
+    <h2>Candidates</h2>
+    <label class="drop" id="drop">
+      <input id="files" type="file" accept="application/pdf" multiple>
+      <strong>Add CVs</strong><br>Drop PDF files here or click to choose
+    </label>
+    <ul class="plain uploads" id="uploads"></ul>
+    <ul class="plain pool" id="pool"></ul>
+  </aside>
+
+  <section class="work">
+    <h2>Job post</h2>
+    <p class="hint">Paste the full post. English, Arabic or both.</p>
+    <textarea id="jobText" dir="auto" placeholder="AI Engineer (Python &amp; LLMs). Requirements: …"></textarea>
+    <div class="actions">
+      <button class="btn" id="rankBtn">Rank candidates</button>
+      <button class="btn quiet" id="agentBtn">Run screening agent</button>
+      <span class="status" id="status" role="status" aria-live="polite"></span>
+    </div>
+    <div id="results">
+      <p class="empty">Add a few CVs on the left, paste a job post, then rank them. Each candidate's skills
+        are marked against the job: highlighted if the CV shows the skill, half highlighted if it shows related
+        experience, plain if it's missing. The screening agent also writes a shortlist with interview questions.</p>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const store = {
+    get(k) { try { return localStorage.getItem(k) || ""; } catch { return ""; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch { /* storage unavailable */ } },
+  };
+
+  // Everything shown from CVs and model output goes through esc(): never trust it as HTML.
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  $("apiKey").value = store.get("hirelens.apiKey");
+  $("apiKey").addEventListener("change", (e) => store.set("hirelens.apiKey", e.target.value.trim()));
+  $("jobText").value = store.get("hirelens.job");
+  $("jobText").addEventListener("input", (e) => store.set("hirelens.job", e.target.value));
+
+  async function api(path, options = {}) {
+    const headers = { ...(options.headers || {}) };
+    const key = $("apiKey").value.trim();
+    if (key) headers["X-API-Key"] = key;
+    const res = await fetch(path, { ...options, headers });
+    let body = null;
+    if (res.status !== 204) { try { body = await res.json(); } catch { body = null; } }
+    if (!res.ok) {
+      let msg = body && body.detail ? body.detail : `Request failed (${res.status})`;
+      if (Array.isArray(msg)) msg = msg.map((d) => d.msg).join("; ");
+      if (res.status === 401) msg = "The server needs an API key. Enter it at the top right.";
+      throw new Error(msg);
+    }
+    return { body, usage: usageFrom(res.headers) };
+  }
+
+  function usageFrom(h) {
+    const calls = h.get("x-llm-calls");
+    const ms = Number(h.get("x-process-time-ms") || 0);
+    if (!calls) return "";
+    const cost = h.get("x-llm-cost-usd");
+    const parts = [
+      `${calls} model call${calls === "1" ? "" : "s"}`,
+      `${Number(h.get("x-llm-tokens") || 0).toLocaleString()} tokens`,
+      cost && cost !== "unknown" ? `$${Number(cost).toFixed(4)}` : "cost unknown",
+      `${(ms / 1000).toFixed(1)} s`,
+    ];
+    const failed = Number(h.get("x-llm-failed-calls") || 0);
+    if (failed) parts.push(`${failed} failed and retried on another model`);
+    return parts.join(", ");
+  }
+
+  // A timer while slow requests run, so a long wait never looks like a frozen page.
+  function busy(label) {
+    const start = Date.now();
+    const tick = () => { $("status").textContent = `${label} ${Math.round((Date.now() - start) / 1000)} s`; };
+    tick();
+    const t = setInterval(tick, 1000);
+    $("rankBtn").disabled = $("agentBtn").disabled = true;
+    return () => { clearInterval(t); $("status").textContent = ""; $("rankBtn").disabled = $("agentBtn").disabled = false; };
+  }
+
+  // ---------- Candidates ----------
+
+  async function loadPool() {
+    try {
+      const { body } = await api("/candidates");
+      $("pool").innerHTML = body.length ? body.map((c) => `
+        <li><span><span class="who">${esc(c.full_name || "Unnamed")}</span><br>
+          <span class="meta">${c.skills} skills${c.email ? ", " + esc(c.email) : ""}</span></span>
+          <button class="linkish" data-del="${c.id}" aria-label="Remove ${esc(c.full_name || "candidate")}">Remove</button></li>`).join("")
+        : `<li class="meta">No candidates yet.</li>`;
+    } catch (err) {
+      $("pool").innerHTML = `<li class="error">${esc(err.message)}</li>`;
+    }
+  }
+
+  // Two-step remove: the first click asks, the second confirms.
+  $("pool").addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-del]");
+    if (!btn) return;
+    if (!btn.classList.contains("confirm")) {
+      btn.classList.add("confirm"); btn.textContent = "Remove for good?";
+      setTimeout(() => { btn.classList.remove("confirm"); btn.textContent = "Remove"; }, 4000);
+      return;
+    }
+    try { await api(`/candidates/${btn.dataset.del}`, { method: "DELETE" }); } catch (err) { alertInline(err.message); }
+    loadPool();
+  });
+
+  async function upload(files) {
+    const list = $("uploads");
+    for (const file of files) {
+      const li = document.createElement("li");
+      li.textContent = `${file.name}: reading…`;
+      list.prepend(li);
+      const form = new FormData();
+      form.append("file", file);
+      try {
+        const { body } = await api("/candidates", { method: "POST", body: form });
+        li.className = "ok";
+        li.textContent = `${body.profile.full_name || file.name}: ${body.created ? "added" : "already added"}`;
+      } catch (err) {
+        li.className = "err";
+        li.textContent = `${file.name}: ${err.message}`;
+      }
+    }
+    loadPool();
+  }
+
+  $("files").addEventListener("change", (e) => { upload([...e.target.files]); e.target.value = ""; });
+  const drop = $("drop");
+  ["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, () => drop.classList.remove("over")));
+  drop.addEventListener("drop", (e) => {
+    e.preventDefault();
+    upload([...e.dataTransfer.files].filter((f) => f.type === "application/pdf"));
+  });
+
+  // ---------- Results ----------
+
+  function alertInline(msg) { $("results").innerHTML = `<p class="error">${esc(msg)}</p>`; }
+
+  function jobBlock(job) {
+    const facts = [job.location, job.work_model !== "unknown" ? job.work_model : "",
+      job.min_years_experience != null ? `${job.min_years_experience}+ years` : "",
+      job.seniority !== "unknown" ? job.seniority : ""].filter(Boolean).map(esc).join(", ");
+    return `<div class="job"><h3>${esc(job.title)}</h3>
+      ${facts ? `<p class="facts">${facts}</p>` : ""}
+      <p class="legend"><span><span class="sk has">Has it</span></span><span><span class="sk part">Related experience</span></span>
+        <span><span class="sk miss">Missing</span></span><span><span class="sk core">Core skill</span> counts double</span>
+        <span><span class="sk nice">Nice to have</span></span></p></div>`;
+  }
+
+  // One line of the job's skills, marked for this candidate.
+  function skillLine(job, c) {
+    const state = (s) => c.required_matched?.includes(s) || c.nice_to_have_matched?.includes(s) ? "has"
+      : c.required_partial?.includes(s) || c.nice_to_have_partial?.includes(s) ? "part" : "miss";
+    const core = new Set(job.core_skills || []);
+    const req = job.required_skills.map((s) => `<span class="sk ${state(s)}${core.has(s) ? " core" : ""}">${esc(s)}</span>`);
+    const nice = (job.nice_to_have_skills || []).map((s) => `<span class="sk nice ${state(s)}">${esc(s)}</span>`);
+    return `<div class="skills">${req.join("")}${nice.join("")}</div>`;
+  }
+
+  function evidenceList(items) {
+    if (!items || !items.length) return "";
+    return `<details><summary>Why these skills were credited</summary><ul class="evidence">${items.map((e) => `
+      <li><b>${esc(e.skill)}</b> (${e.credit === 1 ? "has it" : "related"}): <q>${esc(e.evidence)}</q>
+        ${e.reason ? ` ${esc(e.reason)}` : ""}</li>`).join("")}</ul></details>`;
+  }
+
+  function renderRank(body, usage) {
+    const { job, candidates } = body;
+    if (!candidates.length) { $("results").innerHTML = jobBlock(job) + `<p class="empty">No candidates matched. Add CVs on the left first.</p>`; return; }
+    $("results").innerHTML = jobBlock(job) + candidates.map((c) => {
+      const moved = c.retrieval_rank !== candidates.indexOf(c) + 1;
+      return `<article class="result">
+        <div class="top"><p class="name">${esc(c.full_name || "Unnamed")}</p>
+          <div class="score">${c.score}<small> / 100</small></div>
+          <p class="sub">Found by ${c.found_by.map(esc).join(" and ")} search${moved ? `, moved from position ${c.retrieval_rank} after skill checks` : ""}</p></div>
+        ${skillLine(job, c)}
+        ${c.core_missing?.length ? `<p class="sub">Missing core: ${c.core_missing.map(esc).join(", ")}</p>` : ""}
+        ${evidenceList(c.semantic_evidence)}
+      </article>`;
+    }).join("") + (usage ? `<p class="usage">${esc(usage)}</p>` : "");
+  }
+
+  function renderAgent(body, usage) {
+    const { job, report, steps, stopped_early } = body;
+    const label = { interview: "Interview", maybe: "Maybe", reject: "Reject" };
+    $("results").innerHTML = jobBlock(job)
+      + `<p class="summary" dir="auto">${esc(report.summary)}</p>`
+      + (stopped_early ? `<p class="error">The agent reached its step limit before finishing, so this shortlist may be incomplete.</p>` : "")
+      + report.shortlist.map((e) => `<article class="result">
+        <div class="top"><p class="name">${esc(e.full_name || "Candidate " + e.candidate_id)}
+            <span class="verdict ${esc(e.verdict)}">${label[e.verdict] || esc(e.verdict)}</span></p>
+          <div class="score">${e.score}<small> / 100</small></div></div>
+        <p class="why" dir="auto">${esc(e.why)}</p>
+        ${e.gaps?.length ? `<p class="sub">Gaps: ${e.gaps.map(esc).join(", ")}</p>` : ""}
+        ${e.interview_questions?.length ? `<ol class="questions">${e.interview_questions.map((q) => `<li>${esc(q)}</li>`).join("")}</ol>` : ""}
+      </article>`).join("")
+      + `<details><summary>What the agent did (${steps.length} step${steps.length === 1 ? "" : "s"})</summary>
+          <ol class="trace">${steps.map((s) => `<li><code>${esc(s.tool)}(${esc(JSON.stringify(s.arguments))})</code></li>`).join("")}</ol></details>`
+      + (usage ? `<p class="usage">${esc(usage)}</p>` : "");
+  }
+
+  async function run(path, label, render) {
+    const text = $("jobText").value.trim();
+    if (text.length < 30) { alertInline("Paste the full job post first (at least a few sentences)."); return; }
+    const done = busy(label);
+    try {
+      const { body, usage } = await api(path, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }),
+      });
+      render(body, usage);
+    } catch (err) {
+      alertInline(err.message);
+    } finally { done(); }
+  }
+
+  $("rankBtn").addEventListener("click", () => run("/jobs/rank", "Ranking candidates. With free-tier models this takes a minute or two:", renderRank));
+  $("agentBtn").addEventListener("click", () => run("/agent/screen", "The agent is screening candidates. This can take a few minutes:", renderAgent));
+  $("apiKey").addEventListener("change", loadPool);
+
+  loadPool();
+})();
+</script>
+</body>
+</html>

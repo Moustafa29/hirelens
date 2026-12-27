@@ -4,7 +4,7 @@
 
 AI CV screening and job matching service for English and Arabic CVs.
 
-**Status:** CV parsing, job parsing, CV-to-job matching and ranking stored candidates work. In progress: a model benchmark (accuracy, latency, cost).
+**Status:** CV parsing, job parsing, matching, ranking, the screening agent and the web page work. Next: benchmark results, deployment and a demo video.
 
 ## What works now
 
@@ -23,6 +23,9 @@ AI CV screening and job matching service for English and Arabic CVs.
 - `POST /agent/screen` runs a **LangGraph screening agent**. Unlike the fixed ranking pipeline, it decides what to do: it searches candidates, widens the search if too few are strong, opens the profiles of strong and borderline candidates to check the evidence, skips clear rejects, then writes a shortlist with a verdict, gaps and tailored interview questions for each candidate. Guardrails: three read-only tools, a step limit, the full tool trace in the response, the report may only include candidates the agent actually looked at, and scores always come from the computed match, never from the model.
 - The job parser marks up to 3 **core skills** (named in the title or stressed as "strong" or "hands-on"). They count double in the score, and missing core skills are listed first.
 - **Usage tracking:** every LLM and embedding call records tokens, latency and cost. Each response carries `X-LLM-Calls`, `X-LLM-Tokens`, `X-LLM-Cost-USD` and `X-Process-Time-Ms` headers, and `GET /stats` shows totals per model since startup, including failed calls.
+- **Web page** at `/`: add CVs, paste a job post, rank candidates or run the agent. Each candidate's skills are marked against the job like a highlighter on paper: highlighted if the CV shows the skill, half highlighted for related experience, plain if missing. All CV and model text is escaped before display.
+- **API key:** set `API_KEY` and every endpoint that reads candidate data, changes data or calls an LLM needs an `X-API-Key` header (compared in constant time). `/health` and the page stay open.
+- **Benchmark:** `python -m eval.benchmark --models a,b` runs each model alone on CV parsing (6 sample CVs, labels from the generator), job parsing (4 labelled posts, one in Arabic) and the skill judge (45 pairs), and reports accuracy, invented skills, latency and cost.
 - A CV parse that is valid JSON but clearly incomplete (a long CV with no skills) is sent back to the model to fix.
 - Skill names are normalised (`pytorch`, `Torch` and `PyTorch` become one skill) so CVs and jobs can be matched.
 - Outputs are validated with Pydantic. If the model returns invalid JSON, it sees the validation error and fixes it (up to 2 retries).
@@ -48,7 +51,7 @@ ruff check . && ruff format --check .
 uvicorn app.main:app --reload
 ```
 
-Open http://127.0.0.1:8000/docs and try `/cv/parse` with a PDF.
+Open http://127.0.0.1:8000 for the web page, or http://127.0.0.1:8000/docs for the API.
 
 To try ranking with fictional sample CVs, keep the server running and in another terminal:
 
@@ -85,7 +88,9 @@ app/
   services/ranker.py       hybrid retrieval with RRF, then rerank
   services/agent.py        LangGraph screening agent with tools, trace and guardrails
   usage.py                 tokens, cost and latency per call, per request and per model
-eval/                      labelled skill pairs and the calibration script
+  security.py              API key check
+  static/index.html        the web page (no build step)
+eval/                      labelled skill pairs and jobs, calibration and model benchmark
 scripts/                   sample CV generator and bulk loader
 tests/                     unit, API and database tests (LLM and embeddings are faked)
 docker-compose.yml         PostgreSQL 16 with pgvector, and the API (profile "app")

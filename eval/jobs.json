@@ -1,0 +1,42 @@
+[
+  {
+    "id": "wizjobs_ai_engineer",
+    "text": "AI Engineer (Python & LLMs). New Cairo, Egypt: on-site, one day from home weekly. Full-time. Requirements: strong production Python including async code and testing, hands-on FastAPI, real experience putting LLM APIs into production apps with solid prompt engineering, event-driven systems with Kafka, PostgreSQL, Git and Docker. Nice to have: embeddings and semantic search (sentence-transformers, pgvector), self-hosting open-source models on AWS, speech-to-text models.",
+    "expected": {
+      "required_skills": ["Python", "FastAPI", "LLM APIs", "Kafka", "PostgreSQL", "Git", "Docker"],
+      "nice_to_have_skills": ["sentence-transformers", "pgvector", "AWS", "speech-to-text"],
+      "work_model": "hybrid",
+      "min_years_experience": null
+    }
+  },
+  {
+    "id": "retail_data_scientist",
+    "text": "Data Scientist, Retail Analytics. Alexandria, Egypt (on-site, 5 days a week). We need 3+ years of experience building forecasting and pricing models. Must have: Python, SQL, pandas, scikit-learn and Power BI. It is a plus if you have worked with Spark, Airflow or Snowflake. You will own the weekly demand forecast and present results to category managers.",
+    "expected": {
+      "required_skills": ["Python", "SQL", "pandas", "scikit-learn", "Power BI"],
+      "nice_to_have_skills": ["Spark", "Airflow", "Snowflake"],
+      "work_model": "on-site",
+      "min_years_experience": 3
+    }
+  },
+  {
+    "id": "junior_cv_engineer",
+    "text": "Junior Computer Vision Engineer (fully remote, Egypt). 1-3 years of experience. You will train and deploy detection models for smart cameras. Requirements: Python, PyTorch, OpenCV, YOLO and Docker. Nice to have: TensorRT, ONNX and experience with NVIDIA Jetson devices.",
+    "expected": {
+      "required_skills": ["Python", "PyTorch", "OpenCV", "YOLO", "Docker"],
+      "nice_to_have_skills": ["TensorRT", "ONNX", "NVIDIA Jetson"],
+      "work_model": "remote",
+      "min_years_experience": 1
+    }
+  },
+  {
+    "id": "arabic_backend",
+    "text": "مطلوب مهندس Backend للعمل في القاهرة بنظام هجين (3 أيام من المكتب). خبرة من 2 إلى 4 سنوات. المتطلبات: إتقان Go و PostgreSQL و Redis و Docker و Kubernetes. يفضل وجود خبرة في Kafka و gRPC. المهام: تطوير خدمات الدفع ومتابعة أدائها.",
+    "expected": {
+      "required_skills": ["Go", "PostgreSQL", "Redis", "Docker", "Kubernetes"],
+      "nice_to_have_skills": ["Kafka", "gRPC"],
+      "work_model": "hybrid",
+      "min_years_experience": 2
+    }
+  }
+]

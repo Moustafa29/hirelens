@@ -31,10 +31,12 @@ class ProviderUnavailableError(Exception):
     """Raised when every configured model is overloaded, rate-limited or unreachable."""
 
 
-def _model_chain(model: str | None) -> list[str]:
+def _model_chain(model: str | None, fallbacks: bool = True) -> list[str]:
     primary = model or os.getenv("LLM_MODEL", "gemini/gemini-4-hydrogen")
-    fallbacks = [m.strip() for m in os.getenv("LLM_FALLBACK_MODELS", "").split(",") if m.strip()]
-    return [primary, *fallbacks]
+    if not fallbacks:
+        return [primary]
+    others = [m.strip() for m in os.getenv("LLM_FALLBACK_MODELS", "").split(",") if m.strip()]
+    return [primary, *[m for m in others if m != primary]]
 
 
 def _completion_with_fallback(models: list[str], **kwargs):
@@ -74,8 +76,9 @@ def _completion_with_fallback(models: list[str], **kwargs):
     raise ProviderUnavailableError("All models unavailable: " + "; ".join(errors))
 
 
-def litellm_completer(model: str | None = None) -> Completer:
-    models = _model_chain(model)
+def litellm_completer(model: str | None = None, fallbacks: bool = True) -> Completer:
+    """fallbacks=False uses only `model`, e.g. to benchmark one model on its own."""
+    models = _model_chain(model, fallbacks)
 
     def complete(messages: list[dict], schema: type[BaseModel]) -> str:
         response, name = _completion_with_fallback(models, messages=messages, response_format=schema)

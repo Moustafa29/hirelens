@@ -175,6 +175,8 @@ class RankedCandidate(BaseModel):
     required_partial: list[str]
     required_missing: list[str]
     core_missing: list[str] = Field(default_factory=list)
+    nice_to_have_matched: list[str] = Field(default_factory=list)
+    nice_to_have_partial: list[str] = Field(default_factory=list)
     semantic_evidence: list[SkillEvidence] = Field(default_factory=list)
     matching_method: str
 

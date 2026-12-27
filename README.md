@@ -18,7 +18,7 @@ AI CV screening and job matching service for English and Arabic CVs.
 - `POST /candidates` stores a parsed CV in PostgreSQL with its embedding (pgvector). The PDF's SHA-256 hash is stored too, so uploading the same CV again costs no LLM calls.
 - `POST /jobs/rank` ranks stored candidates for a job post in two stages:
   1. **Hybrid retrieval** over every candidate: pgvector cosine search (HNSW index) plus PostgreSQL full-text search for the job's skills, fused with reciprocal rank fusion (RRF). Semantic search finds related experience, keyword search finds exact tools, and RRF needs no score tuning.
-  2. **Rerank** the top candidates with the full skill matcher and LLM judge.
+  2. **Rerank** the top candidates with the full skill matcher. The LLM judge sees all of them in **one batched call**, so a ranking costs 2 LLM calls (job parse + judge) instead of 1 + one per candidate.
   Each result shows its retrieval rank, which retrievers found it, and matched, partial and missing skills.
 - The job parser marks up to 3 **core skills** (named in the title or stressed as "strong" or "hands-on"). They count double in the score, and missing core skills are listed first.
 - **Usage tracking:** every LLM and embedding call records tokens, latency and cost. Each response carries `X-LLM-Calls`, `X-LLM-Tokens`, `X-LLM-Cost-USD` and `X-Process-Time-Ms` headers, and `GET /stats` shows totals per model since startup, including failed calls.

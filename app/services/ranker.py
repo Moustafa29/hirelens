@@ -4,7 +4,8 @@ Stage 1, hybrid retrieval (cheap, over every candidate):
   - semantic: pgvector cosine search between the job and each CV embedding
   - keyword: PostgreSQL full-text search for the job's skills
   The two rankings are fused with reciprocal rank fusion (RRF), which needs no score tuning.
-Stage 2, rerank (precise, top candidates only): the full skill matcher with the LLM judge.
+Stage 2, rerank (precise, top candidates only): the full skill matcher, with one batched LLM judge
+call for all of them.
 """
 
 import hashlib
@@ -13,7 +14,7 @@ import logging
 from app.embeddings import Embedder
 from app.llm import Completer
 from app.schemas import CVProfile, JobRequirements, RankedCandidate
-from app.services.matcher import score_match
+from app.services.matcher import score_many
 
 log = logging.getLogger("hirelens.ranker")
 
@@ -74,10 +75,11 @@ def rank(
     fused = rrf([semantic, keyword])[:top_k]
     log.info("Retrieved %d semantic, %d keyword, reranking %d", len(semantic), len(keyword), len(fused))
 
+    cvs = [store.get(candidate_id) for candidate_id, _ in fused]
+    all_facts = score_many(cvs, job, embed, complete)  # one judge call for all candidates
+
     ranked = []
-    for position, (candidate_id, fused_score) in enumerate(fused, start=1):
-        cv = store.get(candidate_id)
-        facts = score_match(cv, job, embed, complete)
+    for position, ((candidate_id, fused_score), cv, facts) in enumerate(zip(fused, cvs, all_facts, strict=True), 1):
         ranked.append(
             RankedCandidate(
                 id=candidate_id,

@@ -105,57 +105,79 @@ def threshold_credit(retrieved: Retrieved) -> dict[str, SkillEvidence]:
     return credited
 
 
-def judge_credit(retrieved: Retrieved, complete: Completer) -> dict[str, SkillEvidence]:
-    skills = list(retrieved)
-    items = [JudgeItem(id=i, skill=s, candidates=[t for t, _ in retrieved[s]]) for i, s in enumerate(skills)]
-    verdicts = judge(items, complete)
-    credited = {}
-    for i, skill in enumerate(skills):
+JUDGE_BATCH = 60  # judgements per LLM call; larger batches are split
+
+
+def judge_many(batches: list[Retrieved], complete: Completer) -> list[dict[str, SkillEvidence]]:
+    """Judge the skills of several candidates together, in as few LLM calls as possible."""
+    items, index = [], []
+    for b, retrieved in enumerate(batches):
+        for skill, ranked in retrieved.items():
+            items.append(JudgeItem(id=len(items), skill=skill, candidates=[t for t, _ in ranked]))
+            index.append((b, skill))
+    verdicts = {}
+    for start in range(0, len(items), JUDGE_BATCH):
+        verdicts.update(judge(items[start : start + JUDGE_BATCH], complete))
+
+    out: list[dict[str, SkillEvidence]] = [{} for _ in batches]
+    for i, (b, skill) in enumerate(index):
         v = verdicts[i]
         if v.label == "none":
             continue
-        credited[skill] = SkillEvidence(
+        out[b][skill] = SkillEvidence(
             skill=skill,
             evidence=v.evidence,
-            similarity=round(dict(retrieved[skill])[v.evidence], 3),
+            similarity=round(dict(batches[b][skill])[v.evidence], 3),
             credit=1.0 if v.label == "strong" else 0.5,
             reason=v.reason,
         )
-    return credited
+    return out
 
 
-def semantic_credit(
-    skills: list[str], cv: CVProfile, embed: Embedder | None, complete: Completer | None
-) -> tuple[dict[str, SkillEvidence], str]:
-    """Credit for skills with no exact match, and which method produced it."""
-    evidence = evidence_texts(cv)
+def unmatched_skills(cv: CVProfile, job: JobRequirements) -> list[str]:
+    have = candidate_skills(cv)
+    return [s for s in dict.fromkeys(job.required_skills + job.nice_to_have_skills) if s.lower() not in have]
+
+
+def prepare(cv: CVProfile, job: JobRequirements, embed: Embedder | None) -> tuple[Retrieved | None, str]:
+    """Retrieve CV evidence for every skill without an exact match. Returns (retrieved, method so far)."""
+    skills, evidence = unmatched_skills(cv, job), evidence_texts(cv)
     if not skills or not evidence or not embed:
-        return {}, "exact"
+        return None, "exact"
     try:
-        retrieved = retrieve(skills, evidence, embed)
+        return retrieve(skills, evidence, embed), "embeddings"
     except ProviderUnavailableError:
         log.warning("Embeddings unavailable; matching on exact names only")
-        return {}, "exact"
+        return None, "exact"
+
+
+def credit_all(
+    prepared: list[tuple[Retrieved | None, str]], complete: Completer | None
+) -> list[tuple[dict[str, SkillEvidence], str]]:
+    """Credit for several candidates: one batched judge call, or thresholds if the judge is down."""
+    results: list[tuple[dict[str, SkillEvidence], str]] = [({}, method) for _, method in prepared]
+    todo = [i for i, (retrieved, _) in enumerate(prepared) if retrieved]
+    if not todo:
+        return results
     if complete:
         try:
-            return judge_credit(retrieved, complete), "embeddings+llm_judge"
+            judged = judge_many([prepared[i][0] for i in todo], complete)
+            for i, credited in zip(todo, judged, strict=True):
+                results[i] = (credited, "embeddings+llm_judge")
+            return results
         except (ProviderUnavailableError, ExtractionError) as err:
             log.warning("Skill judge unavailable (%s); using similarity thresholds", type(err).__name__)
-    return threshold_credit(retrieved), "embeddings"
+    for i in todo:
+        results[i] = (threshold_credit(prepared[i][0]), "embeddings")
+    return results
 
 
 # ---------- Scoring ----------
 
 
-def score_match(
-    cv: CVProfile, job: JobRequirements, embed: Embedder | None = None, complete: Completer | None = None
-) -> dict:
+def compute_score(cv: CVProfile, job: JobRequirements, credited: dict[str, SkillEvidence], method: str) -> dict:
     have = candidate_skills(cv)
-    all_skills = list(dict.fromkeys(job.required_skills + job.nice_to_have_skills))
-    unmatched = [s for s in all_skills if s.lower() not in have]
-    # One retrieval and one judge call covers required and nice-to-have skills together
-    credited, method = semantic_credit(unmatched, cv, embed, complete)
-
+    unmatched = unmatched_skills(cv, job)
     core = set(job.core_skills)
 
     def credit(skill: str) -> float:
@@ -192,6 +214,20 @@ def score_match(
         "matching_method": method,
         "experience_fit": exp_fit,
     }
+
+
+def score_many(
+    cvs: list[CVProfile], job: JobRequirements, embed: Embedder | None = None, complete: Completer | None = None
+) -> list[dict]:
+    """Score several candidates for one job with a single judge call for all of them."""
+    credits = credit_all([prepare(cv, job, embed) for cv in cvs], complete)
+    return [compute_score(cv, job, c, m) for cv, (c, m) in zip(cvs, credits, strict=True)]
+
+
+def score_match(
+    cv: CVProfile, job: JobRequirements, embed: Embedder | None = None, complete: Completer | None = None
+) -> dict:
+    return score_many([cv], job, embed, complete)[0]
 
 
 def match(cv: CVProfile, job: JobRequirements, complete: Completer, embed: Embedder | None = None) -> MatchResult:

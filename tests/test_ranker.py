@@ -128,3 +128,38 @@ def test_missing_database_gives_clear_503():
             os.environ["DATABASE_URL"] = old
     assert response.status_code == 503
     assert "DATABASE_URL" in response.json()["detail"]
+
+
+def test_rank_judges_all_candidates_in_one_call():
+    from tests.test_matcher import SEMANTIC_VECTORS, judging_completer
+
+    calls = []
+    base = judging_completer({"FastAPI": "partial"})
+
+    def counting(messages, schema):
+        calls.append(schema.__name__)
+        return base(messages, schema)
+
+    store = FakeStore(PROFILES, semantic=[1, 2, 3], keyword=[])
+    ranked = rank(JOB, store, fake_embedder(SEMANTIC_VECTORS), counting, top_k=3)
+    assert calls == ["SkillJudgements"]  # one call for three candidates
+    assert all(c.matching_method == "embeddings+llm_judge" for c in ranked if c.full_name != "Strong")
+
+
+def test_large_judge_batches_are_split(monkeypatch):
+    import app.services.matcher as matcher
+
+    monkeypatch.setattr(matcher, "JUDGE_BATCH", 2)
+    from tests.test_matcher import judging_completer
+
+    calls = []
+    base = judging_completer({})
+
+    def counting(messages, schema):
+        calls.append(len(json.loads(messages[1]["content"])))
+        return base(messages, schema)
+
+    retrieved = {f"skill{i}": [("evidence", 0.5)] for i in range(5)}
+    out = matcher.judge_many([retrieved], counting)
+    assert calls == [2, 2, 1]
+    assert out == [{}]

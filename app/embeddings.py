@@ -7,9 +7,11 @@ It uses the same API key as the chat model.
 import logging
 import math
 import os
+import time
 from collections.abc import Callable
 
 from app.llm import ProviderUnavailableError
+from app.usage import Call, price, record, tokens
 
 log = logging.getLogger("hirelens.embeddings")
 
@@ -48,11 +50,17 @@ def litellm_embedder(model: str | None = None) -> Embedder:
     name = model or os.getenv("EMBEDDING_MODEL", "gemini/gemini-embedding-001")
 
     def embed(texts: list[str]) -> list[list[float]]:
+        start = time.perf_counter()
         try:
             response = litellm.embedding(model=name, input=texts, dimensions=embedding_dim(), num_retries=2, timeout=60)
         except Exception as err:  # any provider failure: matching falls back to exact names
+            record(Call("embedding", name, False, (time.perf_counter() - start) * 1000))
             log.warning("Embedding model %s failed with %s: %s", name, type(err).__name__, str(err)[:200])
             raise ProviderUnavailableError(f"{name}: {type(err).__name__}") from err
+        tin, _ = tokens(response)
+        record(
+            Call("embedding", name, True, (time.perf_counter() - start) * 1000, tin, 0, price(name, response, tin, 0))
+        )
         vectors = [item["embedding"] if isinstance(item, dict) else item.embedding for item in response.data]
         if vectors and len(vectors[0]) != embedding_dim():
             raise ProviderUnavailableError(f"{name} returned {len(vectors[0])} dims, expected {embedding_dim()}")

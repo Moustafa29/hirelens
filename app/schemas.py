@@ -63,6 +63,10 @@ class JobRequirements(BaseModel):
     seniority: Seniority = "unknown"
     min_years_experience: float | None = Field(None, description="Minimum years asked for, if stated")
     required_skills: list[str] = Field(default_factory=list, description="Must-have tools and technologies")
+    core_skills: list[str] = Field(
+        default_factory=list,
+        description="Up to 3 required skills central to the role: in the job title, or stressed as strong/hands-on",
+    )
     nice_to_have_skills: list[str] = Field(default_factory=list)
     responsibilities: list[str] = Field(default_factory=list, description="Short phrases, one per item")
 
@@ -122,6 +126,7 @@ class MatchResult(BaseModel):
     required_matched: list[str]
     required_partial: list[str] = Field(default_factory=list)
     required_missing: list[str]
+    core_missing: list[str] = Field(default_factory=list, description="Core skills not fully matched")
     nice_to_have_matched: list[str]
     nice_to_have_partial: list[str] = Field(default_factory=list)
     semantic_evidence: list[SkillEvidence] = Field(
@@ -169,6 +174,7 @@ class RankedCandidate(BaseModel):
     required_matched: list[str]
     required_partial: list[str]
     required_missing: list[str]
+    core_missing: list[str] = Field(default_factory=list)
     matching_method: str
 
 

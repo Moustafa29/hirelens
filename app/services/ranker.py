@@ -45,7 +45,10 @@ def cv_search_text(cv: CVProfile) -> str:
 
 
 def job_search_text(job: JobRequirements) -> str:
-    parts = [job.title or "", "Required: " + ", ".join(job.required_skills)]
+    parts = [job.title or ""]
+    if job.core_skills:
+        parts.append("Core: " + ", ".join(job.core_skills))
+    parts.append("Required: " + ", ".join(job.required_skills))
     if job.nice_to_have_skills:
         parts.append("Nice to have: " + ", ".join(job.nice_to_have_skills))
     parts += job.responsibilities
@@ -86,6 +89,7 @@ def rank(
                 required_matched=facts["required_matched"],
                 required_partial=facts["required_partial"],
                 required_missing=facts["required_missing"],
+                core_missing=facts["core_missing"],
                 matching_method=facts["matching_method"],
             )
         )

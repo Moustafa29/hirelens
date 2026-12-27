@@ -7,10 +7,13 @@ Optional LLM_FALLBACK_MODELS (comma-separated) are tried in order when a model i
 
 import logging
 import os
+import time
 from collections.abc import Callable
 from typing import TypeVar
 
 from pydantic import BaseModel, ValidationError
+
+from app.usage import Call, price, record, tokens
 
 T = TypeVar("T", bound=BaseModel)
 log = logging.getLogger("hirelens.llm")
@@ -52,6 +55,7 @@ def litellm_completer(model: str | None = None) -> Completer:
     def complete(messages: list[dict], schema: type[BaseModel]) -> str:
         errors = []
         for name in models:
+            start = time.perf_counter()
             try:
                 response = litellm.completion(
                     model=name,
@@ -62,10 +66,14 @@ def litellm_completer(model: str | None = None) -> Completer:
                     num_retries=int(os.getenv("LLM_RETRIES", "1")),
                     timeout=float(os.getenv("LLM_TIMEOUT", "90")),
                 )
-                log.info("Model %s answered", name)
+                latency = (time.perf_counter() - start) * 1000
+                tin, tout = tokens(response)
+                record(Call("chat", name, True, latency, tin, tout, price(name, response, tin, tout)))
+                log.info("Model %s answered in %.0f ms (%d+%d tokens)", name, latency, tin, tout)
                 complete.last_model = name  # which model in the chain actually answered
                 return response.choices[0].message.content
             except transient as err:
+                record(Call("chat", name, False, (time.perf_counter() - start) * 1000))
                 log.warning("Model %s failed with %s: %s", name, type(err).__name__, str(err)[:200])
                 errors.append(f"{name}: {type(err).__name__}")
         raise ProviderUnavailableError("All models unavailable: " + "; ".join(errors))

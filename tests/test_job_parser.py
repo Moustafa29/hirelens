@@ -40,3 +40,15 @@ def test_jobs_endpoint_rejects_short_text():
     app.dependency_overrides[get_completer] = lambda: constant(json.dumps(JOB))
     response = TestClient(app).post("/jobs/parse", json={"text": "too short"})
     assert response.status_code == 422
+
+
+def test_core_skills_must_be_required_skills():
+    from app.services.job_parser import parse_job
+
+    raw = {
+        "title": "AI Engineer",
+        "required_skills": ["python", "FastAPI"],
+        "core_skills": ["Python", "Kubernetes", "FastAPI", "fastapi"],
+    }
+    job = parse_job("AI Engineer post " * 3, lambda m, s: json.dumps(raw))
+    assert job.core_skills == ["Python", "FastAPI"]

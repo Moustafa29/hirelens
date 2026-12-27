@@ -20,6 +20,8 @@ AI CV screening and job matching service for English and Arabic CVs.
   1. **Hybrid retrieval** over every candidate: pgvector cosine search (HNSW index) plus PostgreSQL full-text search for the job's skills, fused with reciprocal rank fusion (RRF). Semantic search finds related experience, keyword search finds exact tools, and RRF needs no score tuning.
   2. **Rerank** the top candidates with the full skill matcher and LLM judge.
   Each result shows its retrieval rank, which retrievers found it, and matched, partial and missing skills.
+- The job parser marks up to 3 **core skills** (named in the title or stressed as "strong" or "hands-on"). They count double in the score, and missing core skills are listed first.
+- **Usage tracking:** every LLM and embedding call records tokens, latency and cost. Each response carries `X-LLM-Calls`, `X-LLM-Tokens`, `X-LLM-Cost-USD` and `X-Process-Time-Ms` headers, and `GET /stats` shows totals per model since startup, including failed calls.
 - A CV parse that is valid JSON but clearly incomplete (a long CV with no skills) is sent back to the model to fix.
 - Skill names are normalised (`pytorch`, `Torch` and `PyTorch` become one skill) so CVs and jobs can be matched.
 - Outputs are validated with Pydantic. If the model returns invalid JSON, it sees the validation error and fixes it (up to 2 retries).
@@ -80,6 +82,7 @@ app/
   services/matcher.py      CV-to-job scoring: exact, retrieve, judge
   services/skill_judge.py  LLM judge for skill matches
   services/ranker.py       hybrid retrieval with RRF, then rerank
+  usage.py                 tokens, cost and latency per call, per request and per model
 eval/                      labelled skill pairs and the calibration script
 scripts/                   sample CV generator and bulk loader
 tests/                     unit, API and database tests (LLM and embeddings are faked)

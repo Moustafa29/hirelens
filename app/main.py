@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import time
 from collections.abc import Callable
 from functools import lru_cache
 from typing import TypeVar
@@ -30,6 +31,7 @@ from app.services.cv_parser import parse_cv
 from app.services.job_parser import parse_job
 from app.services.matcher import match
 from app.services.ranker import cv_hash, cv_search_text, rank
+from app.usage import STATS, RequestUsage, current_request
 
 load_dotenv()  # reads LLM_MODEL and API keys from .env
 logging.basicConfig(level=logging.INFO)
@@ -81,6 +83,33 @@ async def database_down(request: Request, err: psycopg.OperationalError) -> JSON
         status_code=503,
         content={"detail": "Database unavailable. Is it running? Try: docker compose up -d"},
     )
+
+
+@app.middleware("http")
+async def track_usage(request: Request, call_next):
+    """Give each request its own usage record; report time, LLM calls, tokens and cost in headers."""
+    usage = RequestUsage()
+    token = current_request.set(usage)
+    start = time.perf_counter()
+    try:
+        response = await call_next(request)
+    finally:
+        current_request.reset(token)
+    response.headers["X-Process-Time-Ms"] = str(round((time.perf_counter() - start) * 1000))
+    if usage.calls:
+        s = usage.summary()
+        response.headers["X-LLM-Calls"] = str(s["calls"])
+        response.headers["X-LLM-Failed-Calls"] = str(s["failed"])
+        response.headers["X-LLM-Tokens"] = str(s["tokens"])
+        response.headers["X-LLM-Cost-USD"] = "unknown" if s["cost_usd"] is None else f"{s['cost_usd']:.6f}"
+        logging.getLogger("hirelens.usage").info("%s %s: %s", request.method, request.url.path, s)
+    return response
+
+
+@app.get("/stats")
+async def stats() -> dict:
+    """LLM and embedding usage per model since the server started: calls, failures, latency, tokens, cost."""
+    return STATS.snapshot()
 
 
 @app.get("/health")

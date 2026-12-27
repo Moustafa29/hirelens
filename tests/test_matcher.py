@@ -231,3 +231,21 @@ def test_judge_outage_falls_back_to_thresholds():
     facts = score_match(CV, JOB, fake_embedder(SEMANTIC_VECTORS), down)
     assert facts["matching_method"] == "embeddings"
     assert facts["required_partial"] == ["FastAPI"]
+
+
+# ---------- Core skills ----------
+
+
+def test_missing_core_skill_costs_double():
+    plain = score_match(CV, JOB)
+    core = score_match(CV, JOB.model_copy(update={"core_skills": ["FastAPI"]}))
+    # required coverage: 3/4 normally, (1+1+1+0*2)/5 when FastAPI is core
+    assert core["score"] == round(100 * (0.70 * 3 / 5 + 0.15 * 0.5 + 0.15 * 0.7))
+    assert core["score"] < plain["score"]
+    assert core["core_missing"] == ["FastAPI"]
+
+
+def test_matched_core_skill_raises_score():
+    core = score_match(CV, JOB.model_copy(update={"core_skills": ["Python"]}))
+    assert core["score"] == round(100 * (0.70 * 4 / 5 + 0.15 * 0.5 + 0.15 * 0.7))
+    assert core["core_missing"] == []

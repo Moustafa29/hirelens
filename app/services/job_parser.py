@@ -8,6 +8,8 @@ SYSTEM_PROMPT = """You extract structured requirements from job posts written in
 Rules:
 - Use only what the post says. Never guess or invent.
 - required_skills: tools and technologies the post lists as required or expected.
+- core_skills: up to 3 of the required_skills that are central to the role: named in the job title,
+  or stressed with words like strong, hands-on, deep, must. Empty if nothing stands out.
 - nice_to_have_skills: anything marked as a plus, preferred, bonus or nice to have.
 - Skills are tools, frameworks, languages and platforms (e.g. Python, FastAPI, Docker), not soft skills.
 - seniority: intern, junior, mid, senior or lead. Use "junior" for fresh graduates or 0-2 years.
@@ -21,5 +23,7 @@ Return JSON that matches the provided schema."""
 def parse_job(text: str, complete: Completer) -> JobRequirements:
     job = extract_structured(text, JobRequirements, SYSTEM_PROMPT, complete)
     job.required_skills = normalize_skills(job.required_skills)
+    # Core skills must be required skills; the model sometimes adds others
+    job.core_skills = [s for s in normalize_skills(job.core_skills) if s in job.required_skills][:3]
     job.nice_to_have_skills = [s for s in normalize_skills(job.nice_to_have_skills) if s not in job.required_skills]
     return job

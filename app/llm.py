@@ -57,8 +57,10 @@ def litellm_completer(model: str | None = None) -> Completer:
                     model=name,
                     messages=messages,
                     response_format=schema,
-                    num_retries=2,  # LiteLLM retries with backoff before we move to the next model
-                    timeout=60,
+                    # Few retries and a short timeout: a hanging model should hand over to the
+                    # next one quickly, not hold the request for minutes.
+                    num_retries=int(os.getenv("LLM_RETRIES", "1")),
+                    timeout=float(os.getenv("LLM_TIMEOUT", "30")),
                 )
                 log.info("Model %s answered", name)
                 complete.last_model = name  # which model in the chain actually answered

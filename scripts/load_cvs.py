@@ -19,9 +19,16 @@ def main() -> None:
     pdfs = sorted(folder.glob("*.pdf"))
     if not pdfs:
         sys.exit(f"No PDFs in {folder}")
-    with httpx.Client(base_url=API, timeout=180) as client:
+    # Generous timeout: the server may try several models before one answers.
+    with httpx.Client(base_url=API, timeout=400) as client:
         for pdf in pdfs:
-            response = client.post("/candidates", files={"file": (pdf.name, pdf.read_bytes(), "application/pdf")})
+            try:
+                response = client.post(
+                    "/candidates", files={"file": (pdf.name, pdf.read_bytes(), "application/pdf")}
+                )
+            except httpx.TimeoutException:
+                print(f"{pdf.name}: timed out; run the script again (stored CVs are skipped)")
+                continue
             if response.status_code != 200:
                 print(f"{pdf.name}: {response.status_code} {response.json().get('detail')}")
                 continue

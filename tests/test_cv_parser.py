@@ -73,3 +73,15 @@ def test_incomplete_parse_of_long_cv_is_sent_back():
 def test_short_text_with_no_skills_is_accepted():
     sparse = {**VALID, "skills": []}
     assert parse_cv("Moustafa Ahmed, recent graduate.", fake([json.dumps(sparse)])).skills == []
+
+
+def test_short_cv_with_a_skills_section_must_return_skills():
+    # Like the benchmark's sample CVs: about 500 characters, with Skills and Experience sections
+    text = ("Omar Hassan. Skills: Python, FastAPI, PostgreSQL. Experience: Backend Engineer at Nile Payments. " * 4)[
+        :500
+    ]
+    empty = {**VALID, "skills": [], "experience": []}
+    full = {**VALID, "experience": [{**VALID["experience"][0], "highlights": ["Built APIs"]}]}
+    complete = fake([json.dumps(empty), json.dumps(full)])
+    assert parse_cv(text, complete).skills
+    assert "no skills and no experience" in complete.calls[1][-1]["content"]

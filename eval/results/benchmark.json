@@ -1,0 +1,45 @@
+{
+  "gemini/gemini-4-hydrogen": {
+    "cv": {
+      "completed": "0/6",
+      "skill_recall": null,
+      "invented_skills": 0,
+      "name_email_accuracy": null,
+      "roles_accuracy": null,
+      "rows": [
+        {
+          "id": "01_backend_python.pdf",
+          "error": "ProviderUnavailableError"
+        },
+        {
+          "id": "02_llm_engineer.pdf",
+          "error": "ProviderUnavailableError"
+        },
+        {
+          "id": "03_computer_vision.pdf",
+          "error": "ProviderUnavailableError"
+        },
+        {
+          "id": "04_data_scientist.pdf",
+          "error": "ProviderUnavailableError"
+        },
+        {
+          "id": "05_frontend.pdf",
+          "error": "ProviderUnavailableError"
+        },
+        {
+          "id": "06_devops.pdf",
+          "error": "ProviderUnavailableError"
+        }
+      ]
+    },
+    "usage": {
+      "kind": "chat",
+      "calls": 7,
+      "failed": 6,
+      "avg_latency_ms": 51805,
+      "tokens": 2502,
+      "cost_usd": 0.009927
+    }
+  }
+}

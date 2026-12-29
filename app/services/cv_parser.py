@@ -17,24 +17,32 @@ Rules:
 Return JSON that matches the provided schema."""
 
 
-MIN_TEXT_FOR_FULL_CV = 800  # characters; shorter texts may genuinely list no skills
+MIN_TEXT_FOR_FULL_CV = 300  # characters; below this a CV may genuinely list almost nothing
 
 
 def completeness_check(text: str):
-    """Reject a parse that dropped most of a real CV (seen with weaker fallback models)."""
+    """Reject a parse that dropped most of a real CV.
+
+    Seen in practice: valid JSON with no skills or no roles (a fallback model on a long CV, and the
+    benchmark's short sample CVs on another model). Each rule only fires if the CV text has that section.
+    """
+    low = text.lower()
 
     def check(profile: CVProfile) -> str | None:
         if len(text) < MIN_TEXT_FOR_FULL_CV:
             return None
         missing = []
-        if not profile.skills:
+        if not profile.skills and "skill" in low:
             missing.append("skills")
-        if profile.experience and not any(e.highlights for e in profile.experience):
+        if not profile.experience and "experience" in low:
+            missing.append("experience")
+        elif profile.experience and not any(e.highlights for e in profile.experience):
             missing.append("experience highlights")
         if missing:
             return (
                 f"Your output has no {' and no '.join(missing)}, but the CV text contains them. "
-                "Extract every field the CV states, including skills, highlights, projects and location."
+                "Extract every field the CV states, including skills, every role with its highlights, "
+                "projects and location."
             )
         return None
 

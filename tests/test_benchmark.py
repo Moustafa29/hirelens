@@ -32,7 +32,10 @@ def test_benchmark_runs_end_to_end(monkeypatch, tmp_path):
         def complete(messages, schema):
             if schema is CVProfile:
                 return CVProfile(
-                    full_name="Omar Hassan", email="omar.hassan@example.com", skills=["Python"]
+                    full_name="Omar Hassan",
+                    email="omar.hassan@example.com",
+                    skills=["Python"],
+                    experience=[{"title": "Engineer", "company": "X", "highlights": ["Built APIs"]}],
                 ).model_dump_json()
             if schema is JobRequirements:
                 return JobRequirements(title="x", required_skills=["Python"], work_model="hybrid").model_dump_json()

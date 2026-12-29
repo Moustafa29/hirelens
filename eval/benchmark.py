@@ -13,7 +13,7 @@ Tasks and labels (no model is used to grade another):
          accuracy for work model and minimum years.
 - judge: the 45 labelled skill pairs from eval/skill_pairs.csv. Accuracy and false credit.
 Each model runs alone (no fallback). Latency and cost come from the usage tracker.
-Writes eval/results/benchmark.json and eval/results/benchmark.md.
+Writes eval/results/benchmark-<date-time>.json and .md, one pair per run.
 """
 
 import argparse
@@ -21,6 +21,7 @@ import json
 import os
 import re
 import tempfile
+from datetime import datetime
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -241,13 +242,16 @@ def main() -> None:
             "cost_usd": snap["cost_usd"] or None,  # 0 means LiteLLM had no price for this model
         }
 
+    # One file pair per run, so a partial or failed rerun never overwrites earlier results
     out = HERE / "results"
     out.mkdir(exist_ok=True)
-    (out / "benchmark.json").write_text(json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8")
+    stamp = datetime.now().strftime("%Y-%m-%d-%H%M")
+    json_path, md_path = out / f"benchmark-{stamp}.json", out / f"benchmark-{stamp}.md"
+    json_path.write_text(json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8")
     table = markdown(results)
-    (out / "benchmark.md").write_text(table + "\n", encoding="utf-8")
+    md_path.write_text(f"Benchmark run {stamp}, tasks: {', '.join(tasks)}\n\n{table}\n", encoding="utf-8")
     print("\n" + table)
-    print(f"\nSaved {out / 'benchmark.json'} and {out / 'benchmark.md'}")
+    print(f"\nSaved {json_path} and {md_path}")
 
 
 if __name__ == "__main__":

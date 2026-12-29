@@ -51,9 +51,11 @@ def test_benchmark_runs_end_to_end(monkeypatch, tmp_path):
     (tmp_path / "jobs.json").write_text((bench.Path(bench.__file__).parent / "jobs.json").read_text("utf-8"), "utf-8")
     monkeypatch.setattr(sys, "argv", ["benchmark", "--models", "fake/model"])
     bench.main()
-    results = json.loads((tmp_path / "results" / "benchmark.json").read_text("utf-8"))
+    [json_path] = (tmp_path / "results").glob("benchmark-*.json")
+    [md_path] = (tmp_path / "results").glob("benchmark-*.md")
+    results = json.loads(json_path.read_text("utf-8"))
     r = results["fake/model"]
     assert r["cv"]["completed"] == "6/6"
     assert r["job"]["work_model_accuracy"] == 0.5  # 2 of the 4 posts are hybrid
     assert r["judge"]["accuracy"] == round(15 / 45, 3)  # "none" for all: only the 15 none pairs are right
-    assert "| fake/model |" in (tmp_path / "results" / "benchmark.md").read_text("utf-8")
+    assert "| fake/model |" in md_path.read_text("utf-8")

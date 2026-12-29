@@ -342,6 +342,7 @@
     $("results").innerHTML = jobBlock(job)
       + `<p class="summary" dir="auto">${esc(report.summary)}</p>`
       + (stopped_early ? `<p class="error">The agent reached its step limit before finishing, so this shortlist may be incomplete.</p>` : "")
+      + (body.report_source === "computed" ? `<p class="error">The AI model was unavailable for the final write-up. This shortlist comes from the computed scores, without interview questions. Run the agent again later for the full report.</p>` : "")
       + report.shortlist.map((e) => `<article class="result">
         <div class="top"><p class="name">${esc(e.full_name || "Candidate " + e.candidate_id)}
             <span class="verdict ${esc(e.verdict)}">${label[e.verdict] || esc(e.verdict)}</span></p>
@@ -359,6 +360,7 @@
     const text = $("jobText").value.trim();
     if (text.length < 30) { alertInline("Paste the full job post first (at least a few sentences)."); return; }
     const done = busy(label);
+    $("results").innerHTML = "";  // clear the last result or error while this run works
     try {
       const { body, usage } = await api(path, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }),

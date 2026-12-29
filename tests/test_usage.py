@@ -84,3 +84,41 @@ def test_litellm_completer_records_success_and_failure(monkeypatch):
     snap = STATS.snapshot()
     assert snap["bad/model"]["failed"] == 1
     assert snap["good/model"]["tokens"] == 10
+
+
+def test_quota_errors_are_reported_as_quota_not_busy(monkeypatch):
+    import litellm
+    import pytest
+
+    from app.llm import QuotaExceededError, litellm_completer
+
+    def no_quota(model, **kwargs):
+        raise litellm.exceptions.RateLimitError("You exceeded your current quota", llm_provider="x", model=model)
+
+    monkeypatch.setattr(litellm, "completion", no_quota)
+    monkeypatch.setenv("LLM_FALLBACK_MODELS", "b/model")
+    with pytest.raises(QuotaExceededError):
+        litellm_completer("a/model")([], object)
+
+    app.dependency_overrides[get_completer] = lambda: litellm_completer("a/model")
+    response = TestClient(app).post("/jobs/parse", json={"text": "A job post that is long enough to parse."})
+    assert response.status_code == 503
+    assert "quota" in response.json()["detail"]
+
+
+def test_mixed_failures_are_reported_as_busy(monkeypatch):
+    import litellm
+    import pytest
+
+    from app.llm import ProviderUnavailableError, QuotaExceededError, litellm_completer
+
+    def fail(model, **kwargs):
+        if model == "a/model":
+            raise litellm.exceptions.RateLimitError("You exceeded your current quota", llm_provider="x", model=model)
+        raise litellm.exceptions.ServiceUnavailableError("high demand", llm_provider="x", model=model)
+
+    monkeypatch.setattr(litellm, "completion", fail)
+    monkeypatch.setenv("LLM_FALLBACK_MODELS", "b/model")
+    with pytest.raises(ProviderUnavailableError) as info:
+        litellm_completer("a/model")([], object)
+    assert not isinstance(info.value, QuotaExceededError)

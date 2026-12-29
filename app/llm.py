@@ -31,6 +31,15 @@ class ProviderUnavailableError(Exception):
     """Raised when every configured model is overloaded, rate-limited or unreachable."""
 
 
+class QuotaExceededError(ProviderUnavailableError):
+    """Every model failed because its usage quota is used up: retrying soon will not help."""
+
+
+def _is_quota_error(err: Exception) -> bool:
+    text = str(err).lower()
+    return "quota" in text or "resource_exhausted" in text
+
+
 def _model_chain(model: str | None, fallbacks: bool = True) -> list[str]:
     primary = model or os.getenv("LLM_MODEL", "gemini/gemini-4-hydrogen")
     if not fallbacks:
@@ -52,7 +61,7 @@ def _completion_with_fallback(models: list[str], **kwargs):
         litellm.exceptions.APIConnectionError,
         litellm.exceptions.InternalServerError,
     )
-    errors = []
+    errors, quota_only = [], True
     for name in models:
         start = time.perf_counter()
         try:
@@ -73,7 +82,9 @@ def _completion_with_fallback(models: list[str], **kwargs):
             record(Call("chat", name, False, (time.perf_counter() - start) * 1000))
             log.warning("Model %s failed with %s: %s", name, type(err).__name__, str(err)[:200])
             errors.append(f"{name}: {type(err).__name__}")
-    raise ProviderUnavailableError("All models unavailable: " + "; ".join(errors))
+            quota_only = quota_only and _is_quota_error(err)
+    error = QuotaExceededError if quota_only and errors else ProviderUnavailableError
+    raise error("All models unavailable: " + "; ".join(errors))
 
 
 def litellm_completer(model: str | None = None, fallbacks: bool = True) -> Completer:

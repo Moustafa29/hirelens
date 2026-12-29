@@ -19,6 +19,7 @@ from app.llm import (
     Completer,
     ExtractionError,
     ProviderUnavailableError,
+    QuotaExceededError,
     ToolChat,
     litellm_completer,
     litellm_tool_chat,
@@ -75,10 +76,17 @@ async def run_llm(fn: Callable[..., T], *args) -> T:
         return await asyncio.to_thread(fn, *args)
     except ExtractionError as err:
         raise HTTPException(status_code=502, detail=str(err)) from err
+    except QuotaExceededError as err:
+        raise HTTPException(
+            status_code=503,
+            detail="The AI provider's usage quota is used up for every configured model. "
+            "Try again after it resets, or add another model to LLM_FALLBACK_MODELS.",
+            headers={"Retry-After": "3600"},
+        ) from err
     except ProviderUnavailableError as err:
         raise HTTPException(
             status_code=503,
-            detail="The AI model is busy right now. Please try again in a minute.",
+            detail="Every AI model is busy or rate-limited right now. Try again in a minute.",
             headers={"Retry-After": "60"},
         ) from err
 

@@ -133,3 +133,52 @@ def test_screen_endpoint():
     body = response.json()
     assert body["steps"][0]["tool"] == "search_candidates"
     assert body["report"]["shortlist"][0]["full_name"] == "Strong"
+
+
+def test_report_model_failure_keeps_the_work_as_a_computed_shortlist():
+    from app.llm import ProviderUnavailableError
+
+    base = report_completer(REPORT)
+
+    def complete(messages, schema):
+        if schema is ScreeningReport:
+            raise ProviderUnavailableError("busy")
+        return base(messages, schema)
+
+    chat = scripted_chat([tool_call("search_candidates", {"top_k": 3}), {"role": "assistant", "content": "done"}])
+    d = deps(chat)
+    d.complete = complete
+    result = screen(JOB, d)
+    assert result.report_source == "computed"
+    by_name = {e.full_name: e for e in result.report.shortlist}
+    assert by_name["Strong"].verdict == "interview" and by_name["Strong"].score == 100
+    assert by_name["Weak"].verdict == "reject"
+    assert [e.full_name for e in result.report.shortlist][0] == "Strong"  # best first
+
+
+def test_agent_model_failure_after_search_still_reports():
+    from app.llm import ProviderUnavailableError
+
+    replies = iter([tool_call("search_candidates", {"top_k": 3})])
+
+    def chat(messages, tools):
+        try:
+            return next(replies)
+        except StopIteration:
+            raise ProviderUnavailableError("busy") from None
+
+    result = screen(JOB, deps(chat))
+    assert [s.tool for s in result.steps] == ["search_candidates"]
+    assert result.report.shortlist  # the search results were not thrown away
+
+
+def test_agent_model_failure_before_any_work_fails_cleanly():
+    import pytest
+
+    from app.llm import ProviderUnavailableError
+
+    def chat(messages, tools):
+        raise ProviderUnavailableError("busy")
+
+    with pytest.raises(ProviderUnavailableError):
+        screen(JOB, deps(chat))

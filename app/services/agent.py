@@ -21,8 +21,15 @@ from typing import Annotated, TypedDict
 from langgraph.graph import END, START, StateGraph
 
 from app.embeddings import Embedder
-from app.llm import Completer, ToolChat, extract_structured
-from app.schemas import AgentStep, CVProfile, JobRequirements, ScreeningReport, ScreeningResponse
+from app.llm import Completer, ExtractionError, ProviderUnavailableError, ToolChat, extract_structured
+from app.schemas import (
+    AgentStep,
+    CVProfile,
+    JobRequirements,
+    ScreeningReport,
+    ScreeningResponse,
+    ShortlistEntry,
+)
 from app.services.ranker import rank
 
 log = logging.getLogger("hirelens.agent")
@@ -112,6 +119,7 @@ class ScreenState(TypedDict):
     rounds: int
     report: ScreeningReport | None
     stopped_early: bool
+    report_source: str
 
 
 @dataclass
@@ -132,6 +140,36 @@ def profile_summary(cv: CVProfile) -> dict:
         "highlights": [h for r in cv.experience for h in r.highlights][:6]
         + [h for p in cv.projects for h in p.highlights][:4],
     }
+
+
+def computed_report(seen: dict) -> ScreeningReport:
+    """A shortlist from the computed matches alone, for when no model can write the report."""
+    entries = []
+    for cid, data in seen.items():
+        m = data.get("match")
+        if not m:
+            continue
+        if m["score"] >= 70 and not m["core_missing"]:
+            verdict = "interview"
+        elif m["score"] >= 45:
+            verdict = "maybe"
+        else:
+            verdict = "reject"
+        matched = ", ".join(m["required_matched"]) or "none of the required skills"
+        entries.append(
+            ShortlistEntry(
+                candidate_id=int(cid),
+                verdict=verdict,
+                why=f"Matches {matched}.",
+                gaps=list(dict.fromkeys(m["core_missing"] + m["required_missing"])),
+            )
+        )
+    entries.sort(key=lambda e: -seen[str(e.candidate_id)]["match"]["score"])
+    return ScreeningReport(
+        summary="The AI model was unavailable for the final write-up, so this shortlist comes from the computed "
+        "scores alone: verdicts follow the score and missing core skills, with no interview questions.",
+        shortlist=entries,
+    )
 
 
 def build_graph(deps: AgentDeps, max_steps: int):
@@ -171,7 +209,14 @@ def build_graph(deps: AgentDeps, max_steps: int):
         return {"error": f"Unknown tool {name}"}, {}
 
     def agent(state: ScreenState) -> dict:
-        message = deps.chat(state["messages"], TOOLS)
+        try:
+            message = deps.chat(state["messages"], TOOLS)
+        except ProviderUnavailableError:
+            if not state["seen"]:
+                raise  # nothing gathered yet: the request fails cleanly
+            # Keep the work done so far: go to the report with what the agent has seen
+            log.warning("Model failed mid-screening; writing the report from what was gathered")
+            message = {"role": "assistant", "content": ""}
         return {"messages": [message]}
 
     def tools(state: ScreenState) -> dict:
@@ -215,7 +260,15 @@ def build_graph(deps: AgentDeps, max_steps: int):
                 return f"Candidates {unknown} were never looked at. Only include ids from 'seen': {sorted(seen)}."
             return None
 
-        result = extract_structured(payload, ScreeningReport, REPORT_PROMPT, deps.complete, check=check)
+        source = "llm"
+        try:
+            result = extract_structured(payload, ScreeningReport, REPORT_PROMPT, deps.complete, check=check)
+        except (ProviderUnavailableError, ExtractionError) as err:
+            # The expensive part (search, judging, profiles) is done: don't throw it away
+            log.warning(
+                "Report model unavailable (%s); building the shortlist from computed scores", type(err).__name__
+            )
+            result, source = computed_report(seen), "computed"
         for entry in result.shortlist:  # facts come from the system, not the model
             match = seen[str(entry.candidate_id)].get("match")
             profile = seen[str(entry.candidate_id)].get("profile")
@@ -225,7 +278,7 @@ def build_graph(deps: AgentDeps, max_steps: int):
             elif profile:
                 entry.full_name = profile["full_name"]
         stopped = bool(state["messages"][-1].get("tool_calls"))
-        return {"report": result, "stopped_early": stopped}
+        return {"report": result, "stopped_early": stopped, "report_source": source}
 
     graph = StateGraph(ScreenState)
     graph.add_node("agent", agent)
@@ -252,6 +305,7 @@ def screen(job: JobRequirements, deps: AgentDeps, max_steps: int = 6) -> Screeni
         "rounds": 0,
         "report": None,
         "stopped_early": False,
+        "report_source": "llm",
     }
     final = graph.invoke(initial, {"recursion_limit": 2 * max_steps + 5})
     return ScreeningResponse(
@@ -259,4 +313,5 @@ def screen(job: JobRequirements, deps: AgentDeps, max_steps: int = 6) -> Screeni
         report=final["report"],
         steps=[AgentStep(**s) for s in final["steps"]],
         stopped_early=final["stopped_early"],
+        report_source=final["report_source"],
     )

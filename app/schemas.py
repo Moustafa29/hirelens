@@ -222,3 +222,8 @@ class ScreeningResponse(BaseModel):
     report: ScreeningReport
     steps: list[AgentStep] = Field(description="Every tool call the agent made, in order")
     stopped_early: bool = Field(description="True if the agent hit max_steps before finishing")
+    report_source: Literal["llm", "computed"] = Field(
+        default="llm",
+        description="computed: the model failed after the agent gathered data, so the shortlist was built "
+        "from the computed scores alone (no interview questions)",
+    )

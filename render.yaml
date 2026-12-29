@@ -1,0 +1,27 @@
+# Render Blueprint: the API and web page from this repo's Dockerfile, on the free plan.
+# The database is external (Neon, PostgreSQL with pgvector). Secrets are entered in Render, never committed.
+services:
+  - type: web
+    name: hirelens
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL # Neon connection string, with ?sslmode=require
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: API_KEY # protects every data and LLM endpoint; Render generates it
+        generateValue: true
+      - key: LLM_MODEL
+        value: gemini/gemini-helium
+      - key: LLM_FALLBACK_MODELS
+        value: gemini/gemini-4-hydrogen
+      - key: EMBEDDING_MODEL
+        value: gemini/gemini-embedding-001
+      - key: EMBEDDING_DIM
+        value: "768"
+      - key: LLM_TIMEOUT
+        value: "90"

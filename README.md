@@ -70,6 +70,17 @@ docker compose --profile app up -d --build
 
 CI (GitHub Actions) runs lint, all tests against a real PostgreSQL with pgvector, and a Docker build on every push. Database tests run when `TEST_DATABASE_URL` is set (see `.env.example`).
 
+## Deploy (free tiers)
+
+The repo includes a Render Blueprint (`render.yaml`) that builds the Dockerfile. The database is Neon (PostgreSQL with pgvector).
+
+1. **Neon:** create a free project (region: Frankfurt). Copy the connection string; it must end with `?sslmode=require`. The app creates the `vector` extension and tables on first use.
+2. **Render:** New > Blueprint, pick this repo. Enter `DATABASE_URL` (from Neon) and `GEMINI_API_KEY` when asked. Render generates `API_KEY`; open the service's Environment tab to copy it.
+3. Open the service URL, enter the API key at the top right, and add CVs, or load the samples:
+   `python -m scripts.load_cvs eval/sample_cvs --api https://<your-app>.onrender.com --key <API_KEY>`
+
+Free-tier behaviour: the web service sleeps after 15 minutes without traffic and takes about a minute to wake up, and Neon's free compute pauses after 5 minutes idle and resumes on the next query.
+
 ## Layout
 
 ```
@@ -94,6 +105,7 @@ eval/                      labelled skill pairs and jobs, calibration and model 
 scripts/                   sample CV generator and bulk loader
 tests/                     unit, API and database tests (LLM and embeddings are faked)
 docker-compose.yml         PostgreSQL 16 with pgvector, and the API (profile "app")
-Dockerfile                 API image (non-root, with health check)
+Dockerfile                 API image (non-root, health check, honours PORT)
+render.yaml                Render Blueprint for the free deployment
 .github/workflows/ci.yml   lint, tests with PostgreSQL, Docker build
 ```

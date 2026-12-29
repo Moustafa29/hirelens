@@ -70,16 +70,17 @@ docker compose --profile app up -d --build
 
 CI (GitHub Actions) runs lint, all tests against a real PostgreSQL with pgvector, and a Docker build on every push. Database tests run when `TEST_DATABASE_URL` is set (see `.env.example`).
 
-## Deploy (free tiers)
+## Deploy (free tiers, no card needed)
 
-The repo includes a Render Blueprint (`render.yaml`) that builds the Dockerfile. The database is Neon (PostgreSQL with pgvector).
+The live demo runs on a Hugging Face Space (Docker, free CPU) with Neon as the database (PostgreSQL with pgvector).
 
-1. **Neon:** create a free project (region: Frankfurt). Copy the connection string; it must end with `?sslmode=require`. The app creates the `vector` extension and tables on first use.
-2. **Render:** New > Blueprint, pick this repo. Enter `DATABASE_URL` (from Neon) and `GEMINI_API_KEY` when asked. Render generates `API_KEY`; open the service's Environment tab to copy it.
-3. Open the service URL, enter the API key at the top right, and add CVs, or load the samples:
-   `python -m scripts.load_cvs eval/sample_cvs --api https://<your-app>.onrender.com --key <API_KEY>`
+1. **Neon:** create a free project (region: Frankfurt) and copy the direct connection string (ending in `?sslmode=require`). The app creates the `vector` extension and tables on first use.
+2. **Hugging Face:** create a Space with the Docker SDK (blank template, free CPU), then upload the two files from `deploy/huggingface/`. The Space image clones this GitHub repo at build time.
+3. In the Space's **Settings > Variables and secrets**, add the secrets `GEMINI_API_KEY`, `DATABASE_URL` and `API_KEY` (a long random string), and the variables `LLM_MODEL`, `LLM_FALLBACK_MODELS`, `EMBEDDING_MODEL` and `EMBEDDING_DIM` (see `.env.example`).
+4. Open the Space, enter the API key at the top right, and add CVs, or load the samples:
+   `python -m scripts.load_cvs eval/sample_cvs --api https://<user>-hirelens.hf.space --key <API_KEY>`
 
-Free-tier behaviour: the web service sleeps after 15 minutes without traffic and takes about a minute to wake up, and Neon's free compute pauses after 5 minutes idle and resumes on the next query.
+To deploy a new version, push to GitHub, then use **Factory rebuild** in the Space settings. Free-tier behaviour: the Space sleeps after 48 hours without visits, and Neon's free compute pauses after 5 minutes idle and resumes on the next query.
 
 ## Layout
 
@@ -106,6 +107,6 @@ scripts/                   sample CV generator and bulk loader
 tests/                     unit, API and database tests (LLM and embeddings are faked)
 docker-compose.yml         PostgreSQL 16 with pgvector, and the API (profile "app")
 Dockerfile                 API image (non-root, health check, honours PORT)
-render.yaml                Render Blueprint for the free deployment
+deploy/huggingface/        Hugging Face Space files (README header and Dockerfile)
 .github/workflows/ci.yml   lint, tests with PostgreSQL, Docker build
 ```

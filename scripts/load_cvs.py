@@ -2,7 +2,7 @@
 
 Run from the project root, with the server running:
     python -m scripts.load_cvs eval/sample_cvs
-    python -m scripts.load_cvs eval/sample_cvs --api https://your-app.onrender.com
+    python -m scripts.load_cvs eval/sample_cvs --api https://your-name-hirelens.hf.space
 The API key is read from --key, or from HIRELENS_API_KEY in the environment.
 Already-stored PDFs are skipped by the API without any LLM call.
 """

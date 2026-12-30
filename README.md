@@ -7,6 +7,8 @@ skill it credits. A LangGraph agent can also screen the pool and write a shortli
 
 ![Ranking candidates for an AI Engineer post](docs/rank.png)
 
+**Demo video (2 minutes):** VIDEO_LINK_HERE
+
 ## How it works
 
 ```mermaid
@@ -33,6 +35,8 @@ flowchart LR
    15% experience), so it is consistent and testable. The model only writes explanations.
 5. **Agent.** `POST /agent/screen` decides what to do: search, widen the search if few candidates are strong, open
    the profiles of strong and borderline candidates, skip clear rejects, then write a shortlist.
+
+![The screening agent's shortlist with a verdict, gaps and interview questions](docs/agent.png)
 
 ## Results
 
@@ -99,6 +103,9 @@ Weighting core skills double moved the LLM engineer from 72 to 78, closer to the
 - Free-tier models are slow (30-80 s per call) and hit quota limits; a ranking takes 1-2 minutes.
 - No OCR yet: scanned PDFs without a text layer are rejected with a clear error.
 - Apart from core skills, all required skills weigh the same.
+- The LLM judge is not fully deterministic: in the demo, one candidate scored 91 in a ranking and 86 in the agent's run
+  of the same pipeline, because "LLM APIs" was credited fully once and partly once. Caching verdicts per skill and
+  evidence would make repeated runs consistent.
 - Prompt injection is reduced, not solved: the judge only sees short retrieved CV snippets and must cite one, but a
   snippet written to manipulate it could still earn a skill credit. There is no dedicated injection test set yet.
 

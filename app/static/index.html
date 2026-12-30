@@ -348,7 +348,7 @@
             <span class="verdict ${esc(e.verdict)}">${label[e.verdict] || esc(e.verdict)}</span></p>
           <div class="score">${e.score}<small> / 100</small></div></div>
         <p class="why" dir="auto">${esc(e.why)}</p>
-        ${e.gaps?.length ? `<p class="sub">Gaps: ${e.gaps.map(esc).join(", ")}</p>` : ""}
+        ${e.gaps?.length ? `<p class="sub">Gaps: ${e.gaps.map((g) => esc(String(g).trim().replace(/[.;,]+$/, ""))).join("; ")}</p>` : ""}
         ${e.interview_questions?.length ? `<ol class="questions">${e.interview_questions.map((q) => `<li>${esc(q)}</li>`).join("")}</ol>` : ""}
       </article>`).join("")
       + `<details><summary>What the agent did (${steps.length} step${steps.length === 1 ? "" : "s"})</summary>

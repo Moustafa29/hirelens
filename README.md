@@ -7,7 +7,11 @@ skill it credits. A LangGraph agent can also screen the pool and write a shortli
 
 ![Ranking candidates for an AI Engineer post](docs/rank.png)
 
-**Demo video (2 minutes):** VIDEO_LINK_HERE
+**Demo video (2 minutes):**
+
+https://github.com/user-attachments/assets/a96fe43c-c1d9-4c37-aff3-784c8cc5a452
+
+
 
 ## How it works
 
